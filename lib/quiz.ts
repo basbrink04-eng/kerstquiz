@@ -8,7 +8,7 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://mxqqcwpnjrqiprjrfot
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_m4udMZO2j6E-nVyt9NnjFw__pNU_UfV';
 export const db = createClient(URL, KEY, { auth: { persistSession: false } });
 
-export type Phase = 'lobby' | 'ronde' | 'aankondiging' | 'film' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
+export type Phase = 'lobby' | 'welkom' | 'ronde' | 'aankondiging' | 'film' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
 export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker' | 'meerderheid' | 'stop';
 export type Named = { name: string; n: number };
 export type Question = {
@@ -26,6 +26,7 @@ export type State = {
   id: string; code: string; phase: Phase; step: number; version: number; fx: number; now: number; phaseAt: number;
   deadline: number | null; pausedLeft: number | null; title: string; drank: boolean; stem: boolean;
   people: { id: string; name: string; joined: boolean }[];
+  welkom?: string | null;
   round?: { title: string; subtitle: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
   q?: Question; standings?: Row[];
 };

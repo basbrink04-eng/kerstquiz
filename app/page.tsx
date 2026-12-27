@@ -113,6 +113,7 @@ function Body(p: P) {
   const { s } = p;
   switch (s.phase) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
+    case 'welkom': return <Look head="Kijk naar de televisie" text="Roos heeft iets te zeggen." />;
     case 'ronde': return <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
     case 'film': return <Look head="Kijk naar de televisie" text="Na het filmpje komt de vraag." />;

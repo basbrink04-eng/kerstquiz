@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const DB = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', B = 'http://localhost:3000', out = process.env.UIT ?? '/tmp/shots2';
 mkdirSync(out, { recursive: true });
 const sql = (q) => execFileSync('psql', [DB, '-qAtc', q], { encoding: 'utf8' }).trim();
-const quiz = { titel: 'Proefquiz', spelers: ['Anna Test', 'Bram Test', 'Cem Test', 'Dirk Test', 'Eva Test', 'Finn Test', 'Gijs Test', 'Hugo Test', 'Iris Test', 'Thomas'], reserve: [], rondes: [
+const quiz = { titel: 'Proefquiz', welkom: 'http://localhost:3000/welkom.mp3', spelers: ['Anna Test', 'Bram Test', 'Cem Test', 'Dirk Test', 'Eva Test', 'Finn Test', 'Gijs Test', 'Hugo Test', 'Iris Test', 'Thomas'], reserve: [], rondes: [
   { naam: 'Muziek & entertainment', joker: true, vragen: [{ id: 'a', type: 'dubbel', film: 'http://localhost:3000/proef.webm', punten: 200, bonus: 100, tijd_seconden: 60, vraag: 'Van welk nummer was dit een parodie?', opties: ['Nummer Een', 'Nummer Twee', 'Nummer Drie', 'Nummer Vier'], antwoord: 'Nummer Twee', vraag2: 'De artiest', opties2: ['Artiest A', 'Artiest B', 'Artiest C', 'Artiest D'], antwoord2: 'Artiest C' }] },
   { naam: 'Finale', vragen: [{ id: 'b', type: 'tongbreker', categorie: 'Twee keer achter elkaar, zonder haperen', punten: 100, vraag: 'De kat krabt de krullen van de trap.', notitie: 'Eén adem.' },
     { id: 'c', type: 'meerderheid', punten: 200, tijd_seconden: 30, vraag: 'Wie van ons is morgen te laat?' }, { id: 'd', type: 'stopklok', punten: 500, tijd_seconden: 40, antwoord: 5.04, vraag: 'Tik op stop na precies 5,04 seconden.' }] }] };
@@ -21,6 +21,7 @@ const open = async (url, width, height, tag) => {
   p.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
   p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errors.push(`${tag}: ${m.text()}`));
   await p.route('**/proef.webm', (r) => r.fulfill({ body: readFileSync(process.env.FILM), contentType: 'video/webm' }));
+  await p.route('**/welkom.mp3', (r) => r.fulfill({ body: '', contentType: 'audio/mpeg' }));
   await p.goto(B + url); return p;
 };
 const shot = async (name, ...pages) => { await new Promise((r) => setTimeout(r, 900)); await Promise.all(pages.map(([t, p]) => p.screenshot({ path: `${out}/${name}-${t}.png` }))); };
@@ -38,7 +39,11 @@ const ph = Object.fromEntries(await Promise.all(names.map(async (n, k) => [n, aw
 await Promise.all(names.map(async (n) => { await ph[n].getByRole('button', { name: n, exact: true }).click(); await ph[n].getByRole('button', { name: `Ik ben ${n}` }).click(); }));
 await tv.getByText('Iedereen is er').waitFor();
 
-await go('Start de quiz'); await go('Eerste vraag aankondigen');
+// Welkomstpraatje: start vanzelf, kan opnieuw en stopt bij ronde 1
+await tv.evaluate(() => { window.audios = []; const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.play = () => { window.audios.push(u); return Promise.resolve(); }; a.pause = () => { window.gestopt = (window.gestopt ?? 0) + 1; }; return a; }; });
+await go('Start de quiz'); await tv.getByRole('heading', { name: 'Roos' }).waitFor(); await shot('0-welkom', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
+await go('Praatje opnieuw'); await tv.waitForFunction(() => window.audios.length === 2); assert(await tv.evaluate(() => window.audios.every((u) => u.endsWith('welkom.mp3'))));
+await go('Naar ronde 1'); await tv.waitForFunction(() => window.gestopt >= 2); await go('Eerste vraag aankondigen');
 await ph.Cem.getByRole('button', { name: /joker/i }).click(); await tv.getByText('Joker: Cem').waitFor(); await shot('1-aankondiging', ['tv', tv], ['cem', ph.Cem]);
 await go('Filmpje starten');
 const film = tv.locator('video'); await film.waitFor(); await new Promise((r) => setTimeout(r, 1500));

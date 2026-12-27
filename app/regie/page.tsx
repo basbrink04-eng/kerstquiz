@@ -49,6 +49,7 @@ function nextStep(s: HostState): [string, string, string] {
   const film = !!q?.film, tong = q?.kind === 'tongbreker', votes = q?.kind === 'meerderheid', stop = q?.kind === 'stop';
   switch (s.phase) {
     case 'lobby': return ['Wachtkamer', `${s.people.filter((p) => p.joined).length} van ${s.people.length} spelers binnen.`, 'Start de quiz'];
+    case 'welkom': return ['Roos aan het woord', 'Het praatje duurt ongeveer anderhalve minuut. Tik pas verder als ze klaar is.', 'Naar ronde 1'];
     case 'ronde': return [s.round!.title, 'De ronde staat groot op tv.', 'Eerste vraag aankondigen'];
     case 'aankondiging': return q!.isWager ? ['Inzetten', `${s.host.players.filter((p) => p.staked).length} van ${s.host.players.length} hebben ingezet.`, film ? 'Inzet sluiten, filmpje starten' : 'Inzet sluiten, vraag tonen'] : ['Aankondiging', s.round!.joker && !dossier ? 'Spelers kunnen nu hun joker inzetten.' : dossier ? 'De map ligt klaar op tv.' : 'De punten staan op tv.', film ? 'Filmpje starten' : dossier ? 'Verhaal tonen' : tong ? 'Tongbreker tonen' : 'Vraag tonen'];
     case 'film': return ['Het filmpje speelt', 'De vraag is nog niet zichtbaar, ook niet op de telefoons.', 'Vraag tonen'];
@@ -140,6 +141,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
             {s.phase === 'film' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Filmpje opnieuw</button>}
             {s.phase === 'open' && !turn && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
             {s.phase === 'gesloten' && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act('heropen')}>Nog 15 seconden</button>}
+            {s.phase === 'welkom' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Praatje opnieuw</button>}
             {s.q?.audio && (s.phase === 'vraag' || s.phase === 'open') && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Geluid opnieuw</button>}
             {['aankondiging', 'film', 'vraag', 'open', 'gesloten'].includes(s.phase) && <Sure label="Overslaan" ask="Echt overslaan?" disabled={busy} onYes={() => act('overslaan')} />}
             {s.phase === 'onthulling' && !s.q!.void && <Sure label="Vraag ongeldig verklaren" ask="Punten terugdraaien?" disabled={busy} onYes={() => act('ongeldig')} />}

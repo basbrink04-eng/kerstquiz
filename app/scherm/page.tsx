@@ -76,9 +76,9 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
     if (!s) return;
     const key = `${s.id}-${s.phase}-${s.q?.id}-${s.step}`, joined = s.people.filter((p) => p.joined).length, n = s.q?.answered?.length ?? 0, p = prev.current;
     prev.current = { key, joined, n, fx: s.fx, poging: s.q?.poging ?? 1 };
-    const url = s.phase === 'vraag' || s.phase === 'open' ? s.q?.audio : null;
+    const url = s.phase === 'welkom' ? s.welkom : s.phase === 'vraag' || s.phase === 'open' ? s.q?.audio : null;
     if (url && (p?.key !== key || p.fx !== s.fx)) {
-      if (p?.fx !== s.fx || s.phase === 'vraag') { audio.current?.pause(); audio.current = new Audio(url); audio.current.play().catch(() => {}); }
+      if (p?.fx !== s.fx || s.phase === 'vraag' || s.phase === 'welkom') { audio.current?.pause(); audio.current = new Audio(url); audio.current.play().catch(() => {}); }
     } else if (!url) { audio.current?.pause(); audio.current = null; }
     if (!p) return;
     if (p.key === key && s.q?.kind === 'tongbreker') {
@@ -106,6 +106,7 @@ function Scene(p: P) {
   const { s } = p;
   const key = `${s.phase}-${s.q?.id ?? s.round?.nr ?? ''}`;
   if (s.phase === 'lobby') return <Lobby s={s} />;
+  if (s.phase === 'welkom') return <Welcome />;
   if (s.phase === 'ronde') return (
     <div key={key} className="m-auto text-center">
       <p className="op text-goud" style={{ fontSize: u(3) }}>Ronde {s.round!.nr} van {s.round!.total}</p>
@@ -147,6 +148,18 @@ function Lobby({ s }: { s: State }) {
       </div>
       <p className="text-center text-mist" style={{ fontSize: u(1.7), marginTop: u(1.2) }}>{joined === s.people.length ? 'Iedereen is er. We kunnen beginnen!' : `${joined} van ${s.people.length} binnen`}</p>
     </>
+  );
+}
+
+function Welcome() {
+  return (
+    <div className="m-auto flex flex-col items-center text-center">
+      <p className="op text-goud" style={{ fontSize: u(3) }}>Goedenavond, mijn naam is</p>
+      <h1 className={`slag ${head}`} style={{ fontSize: u(22), animationDelay: '.3s' }}>Roos</h1>
+      <div aria-hidden className="op flex items-center" style={{ gap: u(.7), height: u(9), marginTop: u(2), animationDelay: '.8s' }}>
+        {Array.from({ length: 25 }, (_, i) => <i key={i} className="golf rounded-full bg-goud" style={{ width: u(.7), height: `${Math.round(30 + 70 * Math.sin(((i + 1) / 26) * Math.PI))}%`, animationDelay: `-${((i * 7) % 11) * .17}s`, animationDuration: `${1.3 + ((i * 5) % 7) * .14}s` }} />)}
+      </div>
+    </div>
   );
 }
 

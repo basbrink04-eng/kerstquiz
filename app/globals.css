@@ -28,6 +28,8 @@ button:disabled { cursor: default; }
 @keyframes draai { to { transform: rotate(360deg); } }
 @keyframes val { from { transform: translateY(-5vh); } to { transform: translateY(105vh); } }
 @keyframes puls { 50% { transform: scale(1.12); } }
+@keyframes golf { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
+.golf { animation: golf 1.4s ease-in-out infinite alternate; }
 @keyframes open-map { from { transform: perspective(120vh) rotateX(-70deg); opacity: 0; } }
 .op { animation: op .55s cubic-bezier(.2, .8, .2, 1) backwards; }
 .slag { animation: slag .6s cubic-bezier(.2, .8, .2, 1) backwards; }
