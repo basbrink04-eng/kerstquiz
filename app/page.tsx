@@ -115,7 +115,7 @@ function Body(p: P) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
     case 'ronde': return <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
-    case 'vraag': return <><Prompt s={s} /><p className="text-mist">Bas leest voor. Daarna kun je antwoorden.</p></>;
+    case 'vraag': return <><Prompt s={s} /><p className="text-mist">Luister naar de vraag. Daarna kun je antwoorden.</p></>;
     case 'open': return s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dossier' ? <Vote {...p} /> : <Guess {...p} />;
     case 'gesloten': return <Closed s={s} />;
     case 'onthulling': return <Result {...p} />;
@@ -326,6 +326,12 @@ function Standing({ me, final }: { me: Me; final?: boolean }) {
       <p className="font-display text-[11rem] font-extrabold leading-[.85] text-goud">{me.rank}</p>
       <p className="mt-3 text-2xl font-semibold">{punten(me.total ?? 0)} punten</p>
       {!final && <p className="text-lg text-mist">{punten(me.round ?? 0)} deze ronde{up > 0 ? `, ${up} ${up === 1 ? 'plaats' : 'plaatsen'} omhoog` : up < 0 ? `, ${-up} ${up === -1 ? 'plaats' : 'plaatsen'} omlaag` : ''}</p>}
+      {!final && me.drank && (
+        <div className={`slag mt-4 rounded-xl px-5 py-4 ${me.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-blauw'}`} style={{ animationDelay: '.6s' }}>
+          <p className={`${title} text-4xl`}>{me.drank === 'deelt' ? 'Jij deelt uit' : 'Jij drinkt'}</p>
+          <p className="mt-1 text-lg">{me.drank === 'deelt' ? 'Wijs iemand aan: drie slokken, één shotje of een glas fris. Iedere uitdeler kiest iemand anders.' : 'Drie slokken, één shotje of een glas fris. Jij kiest.'}</p>
+        </div>
+      )}
     </div>
   );
 }

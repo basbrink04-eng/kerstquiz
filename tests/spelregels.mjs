@@ -90,6 +90,15 @@ await act('ongeldig'); await act('ongeldig'); s = await host(); assert.equal(tot
 
 // Vraag 3 overslaan -> stand; lege ronde valt weg
 s = await next(); await act('overslaan'); s = await host(); assert.equal(s.phase, 'stand'); assert.equal(s.standings[0].name, 'Anna');
+{
+  // Drankregel: gelijke scores gelijk behandeld, nooit allebei, telefoon en tv zeggen hetzelfde
+  const r = s.standings, deel = r.filter((x) => x.drank === 'deelt'), drink = r.filter((x) => x.drank === 'drinkt');
+  assert(deel.length >= 1 && drink.length >= 3 && deel.every((x) => x.rank <= 3));
+  const grens = Math.max(...drink.map((x) => x.total)); assert(r.filter((x) => !x.drank).every((x) => x.total > grens));
+  for (const x of r) assert.equal((await me(x.name)).me.drank, x.drank);
+  await act('drank'); assert((await host()).standings.every((x) => !x.drank)); assert(!(await me('Anna')).me.drank); await act('drank'); s = await host();
+  ok('drankregel, ook uit te zetten');
+}
 m = await me('Anna'); assert.equal(m.me.rank, 1); assert(!m.standings);
 s = await next(); assert.equal(s.round.title, 'Het Geheime Dossier'); ok('overslaan, tussenstand en lege ronde');
 

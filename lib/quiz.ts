@@ -18,17 +18,18 @@ export type Question = {
   tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
   answer?: { choice: number | null; number: number | null; author: string | null; explanation: string | null };
 };
-export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number };
+export type Drank = 'drinkt' | 'deelt' | null;
+export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number; drank?: Drank };
 export type State = {
   id: string; code: string; phase: Phase; step: number; version: number; fx: number; now: number; phaseAt: number;
-  deadline: number | null; pausedLeft: number | null; title: string;
+  deadline: number | null; pausedLeft: number | null; title: string; drank: boolean; stem: boolean;
   people: { id: string; name: string; joined: boolean }[];
   round?: { title: string; subtitle: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
   q?: Question; standings?: Row[];
 };
 export type Me = {
   id: string; name: string; answer?: number | null; pick?: string | null; answered?: boolean; stake?: number | null; maxStake?: number;
-  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number;
+  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number; drank?: Drank;
 };
 export type Host = {
   players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];

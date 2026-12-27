@@ -287,10 +287,13 @@ function Author({ s }: { s: State }) {
 }
 
 function Standings({ s }: { s: State }) {
-  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1);
+  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), late = rows.length * .7 + .4;
   return (
     <>
-      <h1 className={head} style={{ fontSize: u(5.4) }}>Tussenstand</h1>
+      <div className="flex items-end justify-between" style={{ gap: u(3) }}>
+        <h1 className={head} style={{ fontSize: u(5.4) }}>Tussenstand</h1>
+        {rows.some((r) => r.drank) && <p className="op text-right leading-snug" style={{ fontSize: u(1.7), animationDelay: `${late}s` }}>Drie slokken, één shotje of een glas fris.<br /><span className="text-mist">Iedere uitdeler kiest iemand anders.</span></p>}
+      </div>
       <div className="flex flex-1 flex-col justify-center" style={{ gap: u(.6) }}>
         {rows.map((r, i) => {
           const up = r.prev! - r.rank, top = r.rank <= 3;
@@ -303,6 +306,7 @@ function Standings({ s }: { s: State }) {
                 <span className="relative ml-auto font-display font-bold tabular-nums">{punten(r.total!)}</span>
               </span>
               <span className="text-mist" style={{ width: u(9), fontSize: u(1.7) }}>{s.round!.nr > 1 && up !== 0 ? `${Math.abs(up)} ${up > 0 ? 'omhoog' : 'omlaag'}` : ''}</span>
+              {rows.some((x) => x.drank) && <span style={{ width: u(11) }}>{r.drank && <span className={`slag inline-block w-full rounded-full text-center font-semibold ${r.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-licht text-inkt'}`} style={{ fontSize: u(1.8), padding: `${u(.25)} 0`, animationDelay: `${late}s` }}>{r.drank === 'deelt' ? 'deelt uit' : 'drinkt'}</span>}</span>}
             </div>
           );
         })}

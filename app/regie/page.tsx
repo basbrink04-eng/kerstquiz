@@ -50,11 +50,11 @@ function nextStep(s: HostState): [string, string, string] {
     case 'lobby': return ['Wachtkamer', `${s.people.filter((p) => p.joined).length} van ${s.people.length} spelers binnen.`, 'Start de quiz'];
     case 'ronde': return [s.round!.title, 'De ronde staat groot op tv.', 'Eerste vraag aankondigen'];
     case 'aankondiging': return q!.isWager ? ['Inzetten', `${s.host.players.filter((p) => p.staked).length} van ${s.host.players.length} hebben ingezet.`, 'Inzet sluiten, vraag tonen'] : ['Aankondiging', s.round!.joker && !dossier ? 'Spelers kunnen nu hun joker inzetten.' : 'De map ligt klaar op tv.', dossier ? 'Verhaal tonen' : 'Vraag tonen'];
-    case 'vraag': return ['Lees de vraag voor', 'Antwoorden kan nog niet.', dossier ? 'Stemming openen' : 'Antwoorden openen'];
+    case 'vraag': return [q!.audio ? 'De stem leest voor' : 'Lees de vraag voor', 'Antwoorden kan nog niet.', dossier ? 'Stemming openen' : 'Antwoorden openen'];
     case 'open': return ['De klok loopt', 'Sluit vanzelf als iedereen klaar is of de tijd om is.', 'Nu sluiten'];
     case 'gesloten': return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
     case 'onthulling': return ['Onthuld', dossier ? `${q!.answer!.author} mag het uitleggen.` : 'De punten zijn verwerkt.', more ? 'Volgende vraag' : later ? 'Tussenstand tonen' : 'Naar het eindklassement'];
-    case 'stand': return ['Tussenstand', 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
+    case 'stand': return ['Tussenstand', s.standings?.some((r) => r.drank) ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
     case 'finale': return ['Eindklassement', ['Plaats 4 en lager staan op tv.', 'De nummer 3 is onthuld.', 'De nummer 2 is onthuld.', 'De winnaar is bekend.'][s.step], ['Onthul nummer 3', 'Onthul nummer 2', 'Onthul de winnaar', 'De quiz is klaar'][s.step]];
   }
 }
@@ -100,6 +100,13 @@ function Desk({ token, out }: { token: string; out: () => void }) {
             </section>
           )}
           {s.phase === 'lobby' && <section className="flex flex-col gap-2 rounded-xl bg-white p-4"><p>Open op de laptop aan de tv: <b>{typeof location === 'undefined' ? '' : location.host}/scherm</b></p><p>Spelers scannen de QR-code op tv, of gaan naar {typeof location === 'undefined' ? '' : location.host} met code <b>{s.code}</b>.</p></section>}
+          {s.phase === 'stand' && s.standings!.some((r) => r.drank) && (
+            <section className="flex flex-col gap-1 rounded-xl bg-white p-4">
+              <p>Drinken: <b>{s.standings!.filter((r) => r.drank === 'drinkt').map((r) => r.name).join(', ') || 'niemand'}</b></p>
+              <p>Uitdelen: <b>{s.standings!.filter((r) => r.drank === 'deelt').map((r) => r.name).join(', ')}</b></p>
+              <p className="text-[#454d5e]">Drie slokken, één shotje of een glas fris. Iedere uitdeler kiest iemand anders.</p>
+            </section>
+          )}
           {['open', 'gesloten'].includes(s.phase) && (
             <section><h2 className="mb-2 font-semibold">{done.size} van {s.host.players.length} {dossier ? 'gestemd' : 'ingestuurd'}</h2>
               <div className="flex flex-wrap gap-2">{s.host.players.map((p) => <span key={p.id} className={`rounded-full border px-3 py-1 ${done.has(p.pid) ? 'border-[#17314f] bg-[#17314f] text-white' : 'border-[#7a8396]'}`}>{p.name}</span>)}</div></section>
@@ -107,9 +114,13 @@ function Desk({ token, out }: { token: string; out: () => void }) {
           <div className="flex flex-wrap gap-2">
             {s.phase === 'open' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
             {s.phase === 'gesloten' && <button className={btn} disabled={busy} onClick={() => act('heropen')}>Nog 15 seconden</button>}
-            {s.q?.audio && ['vraag', 'open'].includes(s.phase) && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Fragment opnieuw</button>}
+            {s.q?.audio && ['vraag', 'open'].includes(s.phase) && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Geluid opnieuw</button>}
             {['aankondiging', 'vraag', 'open', 'gesloten'].includes(s.phase) && <Sure label="Overslaan" ask="Echt overslaan?" disabled={busy} onYes={() => act('overslaan')} />}
             {s.phase === 'onthulling' && !s.q!.void && <Sure label="Vraag ongeldig verklaren" ask="Punten terugdraaien?" disabled={busy} onYes={() => act('ongeldig')} />}
+            {['lobby', 'ronde', 'stand'].includes(s.phase) && <>
+              <button className={btn} disabled={busy} onClick={() => act('drank')}>Drankregel {s.drank ? 'uitzetten' : 'aanzetten'}</button>
+              <button className={btn} disabled={busy} onClick={() => act('stem')}>Voorleesstem {s.stem ? 'uitzetten' : 'aanzetten'}</button>
+            </>}
             {s.host.tie && <button className={`${btn} bg-goud`} disabled={busy} onClick={() => act('beslissing')}>Gelijke stand: speel de beslissingsvraag</button>}
           </div>
         </div>
