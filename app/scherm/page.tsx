@@ -1,8 +1,8 @@
 'use client';
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { geluid, geluidAan } from '@/lib/geluid';
-import { AFTEL_MS, DRINKEN, punten, revealDelay, rpc, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, waarde, type Named, type State } from '@/lib/quiz';
+import { geluidAan, speel, trede } from '@/lib/geluid';
+import { AFTEL_MS, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -19,7 +19,7 @@ export default function Page() {
   const film = useFilm(view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
-  const start = () => { geluidAan(); geluid.goed(); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
+  const start = () => { geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
   const style = view?.round?.style, plain = !view || view.phase === 'lobby';
   return (
     <main className={`tv ${!plain && style === 'dossier' ? 'tv-dossier' : ''} ${(!plain && style === 'finale') || view?.phase === 'finale' ? 'tv-finale' : ''}`}>
@@ -72,6 +72,7 @@ function Snow() {
 function useSounds(s: State | null, secs: number | null, now: () => number) {
   const prev = useRef<{ key: string; joined: number; n: number; fx: number; poging: number } | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const straks = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     if (!s) return;
     const key = `${s.id}-${s.phase}-${s.q?.id}-${s.step}`, joined = s.people.filter((p) => p.joined).length, n = s.q?.answered?.length ?? 0, p = prev.current;
@@ -81,23 +82,34 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
       if (p?.fx !== s.fx || s.phase === 'vraag' || s.phase === 'welkom') { audio.current?.pause(); audio.current = new Audio(url); audio.current.play().catch(() => {}); }
     } else if (!url) { audio.current?.pause(); audio.current = null; }
     if (!p) return;
+    const over = (ms: number, ...klank: Parameters<typeof speel>) => { straks.current.push(setTimeout(() => speel(...klank), Math.max(0, ms))); };
     if (p.key === key && s.q?.kind === 'tongbreker') {
-      if (n > p.n) (s.q.uitslag?.at(-1)?.n ? geluid.goed : geluid.dicht)();
-      else if (n === p.n && (s.q.poging ?? 1) > p.poging) geluid.streep();
+      if (n > p.n) speel(s.q.uitslag?.at(-1)?.n ? 'goed' : 'dicht');
+      else if (n === p.n && (s.q.poging ?? 1) > p.poging) speel('streep');
       return;
     }
-    if (p.key === key) { if (joined > p.joined || (n > p.n && s.q?.kind !== 'stop')) geluid.binnen(); return; }
-    if (s.phase === 'ronde' || s.phase === 'aankondiging') geluid.vraag();
-    if (s.phase === 'open') { if (s.q?.kind === 'stop') setTimeout(geluid.open, Math.max(0, s.phaseAt + AFTEL_MS - now())); else geluid.open(); }
-    if (s.phase === 'gesloten') geluid.dicht();
-    if (s.phase === 'finale') (s.step >= 3 ? geluid.winst : geluid.plaats)();
-    if (s.phase === 'onthulling') {
-      if (s.q?.kind === 'dossier') for (let i = 1; i < s.people.length; i++) setTimeout(geluid.streep, Math.max(0, s.phaseAt - now()) + i * STRIKE_MS);
-      setTimeout(geluid.goed, Math.max(0, s.phaseAt + revealDelay(s) - now() - 500));
+    if (p.key === key) { // elke naam klinkt een trede hoger dan de vorige
+      if (joined > p.joined) speel('binnen', trede(joined - 1)); else if (n > p.n && s.q?.kind !== 'stop') speel('binnen', trede(n - 1));
+      return;
     }
-    if (s.phase === 'stand') s.standings?.forEach((_, i) => setTimeout(geluid.plaats, i * 700));
+    straks.current.forEach(clearTimeout); straks.current = [];
+    if (s.phase === 'ronde' || s.phase === 'aankondiging') speel('vraag');
+    if (s.phase === 'open') { if (s.q?.kind === 'stop') over(s.phaseAt + AFTEL_MS - now(), 'open'); else speel('open'); }
+    if (s.phase === 'gesloten') speel(joined > 0 && n >= joined ? 'compleet' : 'dicht');
+    if (s.phase === 'finale') speel(s.step >= 3 ? 'winst' : 'deelt', s.step >= 3 ? 0 : trede(s.step));
+    if (s.phase === 'onthulling') {
+      if (s.q?.kind === 'dossier') for (let i = 1; i < s.people.length; i++) over(s.phaseAt - now() + i * STRIKE_MS, 'streep');
+      else if (s.q?.kind !== 'tongbreker') speel('roffel');
+      over(s.phaseAt + revealDelay(s) - now() - 500, 'goed');
+    }
+    if (s.phase === 'stand' && s.standings) {
+      const klaar = standKlaar(s.standings.length);
+      s.standings.forEach((_, i) => over(i * RIJ_MS, 'plaats', trede(i)));
+      if (s.standings.some((r) => r.drank === 'drinkt')) over(klaar, 'drinkt');
+      if (s.standings.some((r) => r.drank === 'deelt')) over(klaar + VAK_MS, 'deelt');
+    }
   }, [s, now]);
-  useEffect(() => { if (s && s.pausedLeft == null && secs != null && secs <= 5 && secs > 0) geluid.tik(); }, [secs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s && s.pausedLeft == null && secs != null && secs <= 5 && secs > 0) speel('tik'); }, [secs]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 type P = { s: State; secs: number | null; now: () => number; film: string | null };
@@ -335,7 +347,7 @@ function TurnResult({ s }: { s: State }) {
   return (
     <div className="flex flex-1 flex-col justify-center" style={{ gap: u(2.4) }}>
       <Twister text={q.prompt!} size={2.8} />
-      <div className="flex items-stretch" style={{ gap: u(2.4), minHeight: u(24) }}>{col(0, s.drank ? 'Drinken' : 'Mislukt', 'bg-blauw text-white')}{col(1, s.drank ? 'Delen uit' : 'Gelukt', 'bg-goud text-inkt')}</div>
+      <div className="flex items-stretch" style={{ gap: u(2.4), minHeight: u(24) }}>{col(0, s.drank ? 'Drinken' : 'Mislukt', 'bg-rood text-white')}{col(1, s.drank ? 'Delen uit' : 'Gelukt', 'bg-groen text-white')}</div>
       <p className="text-center text-mist" style={{ fontSize: u(2) }}>{q.void ? 'Deze vraag telt niet mee.' : `${s.drank ? `${DRINKEN} ` : ''}Gelukt is ook ${q.points} punten.`}</p>
     </div>
   );
@@ -424,28 +436,54 @@ function Author({ s }: { s: State }) {
   );
 }
 
+const ZONES = {
+  deelt: { cls: 'border-groen bg-groen', head: 'Delen uit', text: 'Kies allemaal iemand anders om te laten drinken.' },
+  veilig: { cls: 'border-rand/60 bg-vlak/40', head: 'Veilig', text: '' },
+  drinkt: { cls: 'border-rood bg-rood', head: 'Drinken', text: DRINKEN },
+};
+
 function Standings({ s }: { s: State }) {
-  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), late = rows.length * .7 + .4, tight = rows.length > 9;
+  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), klaar = standKlaar(rows.length) / 1000, h = Math.min(5, 40 / rows.length);
+  const drank = rows.some((r) => r.drank), zones: { wat: keyof typeof ZONES; rows: Row[] }[] = [];
+  for (const r of rows) {
+    const wat = r.drank ?? 'veilig';
+    if (zones.at(-1)?.wat === wat) zones.at(-1)!.rows.push(r); else zones.push({ wat, rows: [r] });
+  }
   return (
     <>
-      <div className="flex items-end justify-between" style={{ gap: u(3) }}>
-        <h1 className={head} style={{ fontSize: u(5.4) }}>Tussenstand</h1>
-        {rows.some((r) => r.drank) && <p className="op text-right leading-snug" style={{ fontSize: u(1.7), animationDelay: `${late}s` }}>Drie slokken, één shotje of een glas fris.<br /><span className="text-mist">Iedere uitdeler kiest iemand anders.</span></p>}
+      <div className="flex items-baseline justify-between">
+        <h1 className={head} style={{ fontSize: u(4.8) }}>Tussenstand</h1>
+        <p className="text-mist" style={{ fontSize: u(2) }}>na ronde {s.round!.nr} van {s.round!.total}</p>
       </div>
-      <div className="flex flex-1 flex-col justify-center" style={{ gap: u(tight ? .5 : .6) }}>
-        {rows.map((r, i) => {
-          const up = r.prev! - r.rank, top = r.rank <= 3;
+      <div className="flex flex-1 flex-col justify-center" style={{ gap: u(.7) }}>
+        {zones.map(({ wat, rows: group }) => {
+          const z = ZONES[wat], wait = `${klaar + (wat === 'deelt' ? VAK_MS / 1000 : 0)}s`;
           return (
-            <div key={r.pos} className="op flex items-center" style={{ gap: u(1.6), fontSize: u(top ? 2.6 : 2.1), animationDelay: `${(rows.length - 1 - i) * .7}s`, height: u(top ? (tight ? 4.5 : 5) : tight ? 3.5 : 3.9) }}>
-              <span className={`text-right font-display font-extrabold ${top ? 'text-goud' : 'text-mist'}`} style={{ width: u(4), fontSize: u(top ? (tight ? 4 : 4.4) : tight ? 2.7 : 3) }}>{r.rank}</span>
-              <span className="relative flex h-full flex-1 items-center overflow-hidden rounded-md bg-vlak/60" style={{ padding: `0 ${u(1.6)}` }}>
-                <span className={`absolute inset-y-0 left-0 ${top ? 'bg-blauw' : 'bg-[#2b3a5c]'}`} style={{ width: `${Math.max(0, (r.total! / max) * 100)}%` }} />
-                <span className="relative font-semibold">{r.name}</span>
-                <span className="relative ml-auto font-display font-bold tabular-nums">{punten(r.total!)}</span>
-              </span>
-              <span className="text-mist" style={{ width: u(9), fontSize: u(1.7) }}>{s.round!.nr > 1 && up !== 0 ? `${Math.abs(up)} ${up > 0 ? 'omhoog' : 'omlaag'}` : ''}</span>
-              {rows.some((x) => x.drank) && <span style={{ width: u(11) }}>{r.drank && <span className={`slag inline-block w-full rounded-full text-center font-semibold ${r.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-licht text-inkt'}`} style={{ fontSize: u(tight ? 1.7 : 1.8), padding: `${u(tight ? .1 : .25)} 0`, animationDelay: `${late}s` }}>{r.drank === 'deelt' ? 'deelt uit' : 'drinkt'}</span>}</span>}
-            </div>
+            <section key={wat} className={`flex items-center rounded-xl ${drank ? `kleur border-2 ${z.cls}` : ''}`} style={{ padding: drank ? `${u(.35)} ${u(1)}` : 0, gap: u(2), animationDelay: wait }}>
+              <div className="flex-1">
+                {group.map((r) => {
+                  const up = s.round!.nr > 1 ? r.prev! - r.rank : 0;
+                  return (
+                    <div key={r.pos} className="op flex items-center" style={{ gap: u(1.2), height: u(h), padding: `${u(.2)} 0`, fontSize: u(2.4), animationDelay: `${(rows.length - rows.indexOf(r) - 1) * RIJ_MS / 1000}s` }}>
+                      <span className="text-right font-display font-extrabold" style={{ width: u(3.4), fontSize: u(3.2) }}>{r.rank}</span>
+                      <span className="text-center font-semibold" style={{ width: u(4), fontSize: u(1.8) }} aria-label={up ? `${Math.abs(up)} ${up > 0 ? 'omhoog' : 'omlaag'}` : undefined}>{up ? `${up > 0 ? '▲' : '▼'} ${Math.abs(up)}` : ''}</span>
+                      <span className="relative flex h-full flex-1 items-center overflow-hidden rounded-md bg-diep/45" style={{ padding: `0 ${u(1.4)}` }}>
+                        <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${Math.max(0, (r.total! / max) * 100)}%` }} />
+                        <span className="relative flex-1 font-semibold">{r.name}</span>
+                        <span className="relative text-right tabular-nums" style={{ width: u(9), fontSize: u(1.9) }}>{r.round! < 0 ? '−' : '+'}{punten(Math.abs(r.round!))}</span>
+                        <span className="relative text-right font-display font-bold tabular-nums" style={{ width: u(9), fontSize: u(2.8) }}>{punten(r.total!)}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              {drank && (
+                <div className={wat === 'veilig' ? 'op' : 'slag'} style={{ width: u(24), animationDelay: wait }}>
+                  <h2 className={`${head} ${wat === 'veilig' ? 'text-mist' : ''}`} style={{ fontSize: u(wat === 'veilig' ? 3 : 4.6) }}>{z.head}</h2>
+                  {z.text && group.length > 1 && <p className="leading-snug" style={{ fontSize: u(1.7), marginTop: u(.6) }}>{z.text}</p>}
+                </div>
+              )}
+            </section>
           );
         })}
       </div>

@@ -134,6 +134,10 @@ export function useAfter(at: number | null, now: () => number) {
   return left <= 0;
 }
 
+/** De tussenstand verschijnt van laatste naar eerste; pas daarna kleuren de vakken: eerst drinken, dan uitdelen. */
+export const RIJ_MS = 700, VAK_MS = 1100;
+export const standKlaar = (spelers: number) => spelers * RIJ_MS + 500;
+
 export const DRINKEN = 'Drie slokken, één shotje of een glas fris.';
 /** Een dubbele vraag bewaart beide keuzes in één getal: eerste + 100 × tweede. 99 is nog niet gekozen. */
 export const NIETS = 99;

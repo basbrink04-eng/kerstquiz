@@ -12,6 +12,8 @@
   --color-goud: #e0b354;
   --color-blauw: #1557c0;
   --color-licht: #4f9bff;
+  --color-groen: #1c7a48;
+  --color-rood: #b3262f;
   --font-sans: var(--f-body), system-ui, sans-serif;
   --font-display: var(--f-display), 'Arial Narrow', sans-serif;
   --font-typed: var(--f-typed), 'Courier New', monospace;
@@ -31,6 +33,8 @@ button:disabled { cursor: default; }
 @keyframes golf { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
 .golf { animation: golf 1.4s ease-in-out infinite alternate; }
 @keyframes open-map { from { transform: perspective(120vh) rotateX(-70deg); opacity: 0; } }
+@keyframes kleur { from { background-color: transparent; border-color: transparent; } }
+.kleur { animation: kleur .7s ease-out backwards; }
 .op { animation: op .55s cubic-bezier(.2, .8, .2, 1) backwards; }
 .slag { animation: slag .6s cubic-bezier(.2, .8, .2, 1) backwards; }
 

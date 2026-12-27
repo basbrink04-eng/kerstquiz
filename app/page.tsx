@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, waarde, type Me, type Question, type State } from '@/lib/quiz';
+import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Me, type Question, type State } from '@/lib/quiz';
 
 type PlayerState = State & { me: Me };
 const KEY = 'kerstquiz-speler';
@@ -110,7 +110,7 @@ function Look({ head, text }: { head: string; text?: React.ReactNode }) {
 type P = { s: PlayerState; token: string; secs: number | null; now: () => number; refresh: () => Promise<void> };
 
 function Body(p: P) {
-  const { s } = p;
+  const { s, now } = p;
   switch (s.phase) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
     case 'welkom': return <Look head="Kijk naar de televisie" text="Roos heeft iets te zeggen." />;
@@ -121,7 +121,7 @@ function Body(p: P) {
     case 'open': return s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'stop' ? <Stop {...p} /> : s.q!.kind === 'dossier' || s.q!.kind === 'meerderheid' ? <Vote {...p} /> : <Guess {...p} />;
     case 'gesloten': return <Closed s={s} />;
     case 'onthulling': return <Result {...p} />;
-    case 'stand': return <Standing me={s.me} />;
+    case 'stand': return <Stand s={s} now={now} />;
     case 'finale': return s.step >= 3 && s.me.rank ? <Standing me={s.me} final /> : <Look head="Kijk naar de televisie" text="Het eindklassement wordt onthuld." />;
   }
 }
@@ -261,7 +261,7 @@ function Double({ s, token, secs, refresh }: P) {
 }
 
 const Drink = ({ deals }: { deals: boolean }) => (
-  <div className={`slag mt-4 rounded-xl px-5 py-4 ${deals ? 'bg-goud text-inkt' : 'bg-blauw'}`} style={{ animationDelay: '.6s' }}>
+  <div className={`slag mt-4 rounded-xl px-5 py-4 ${deals ? 'bg-groen' : 'bg-rood'}`} style={{ animationDelay: '.6s' }}>
     <p className={`${title} text-4xl`}>{deals ? 'Jij deelt uit' : 'Jij drinkt'}</p>
     <p className="mt-1 text-lg">{deals ? `Wijs iemand aan: ${DRINKEN[0].toLowerCase()}${DRINKEN.slice(1)} Iedere uitdeler kiest iemand anders.` : `${DRINKEN} Jij kiest.`}</p>
   </div>
@@ -384,6 +384,12 @@ function Result({ s, now }: P) {
         : s.drank && m.answered && <Drink deals={!!m.answer} />}
     </div>
   );
+}
+
+/** Wacht tot de tv de hele stand heeft laten zien, zodat je telefoon niets verklapt. */
+function Stand({ s, now }: { s: PlayerState; now: () => number }) {
+  const klaar = useAfter(s.phaseAt + standKlaar(s.people.filter((p) => p.joined).length) + (s.drank ? VAK_MS : 0), now);
+  return klaar ? <Standing me={s.me} /> : <Look head="Kijk naar de televisie" text="De tussenstand wordt onthuld." />;
 }
 
 function Standing({ me, final }: { me: Me; final?: boolean }) {

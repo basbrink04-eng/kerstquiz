@@ -65,7 +65,7 @@ await all(async (p, n, k) => { await p.getByLabel('Uren').fill(String(1 + (k % 3
 await host.getByRole('button', { name: 'Onthul het antwoord' }).waitFor(); await shot('schattingen', ['tv', tv], ['anna', ph.Anna]);
 await go('Onthul het antwoord'); await host.getByRole('button', { name: 'Volgende vraag' }).waitFor(); await new Promise((r) => setTimeout(r, 1500)); await shot('schatting-onthuld', ['tv', tv], ['anna', ph.Anna]);
 
-await go('Volgende vraag'); await go('Overslaan'); await go('Echt overslaan?'); await tv.getByRole('heading', { name: 'Tussenstand' }).waitFor(); await new Promise((r) => setTimeout(r, 6500));
+await go('Volgende vraag'); await go('Overslaan'); await go('Echt overslaan?'); await tv.getByRole('heading', { name: 'Tussenstand' }).waitFor(); await new Promise((r) => setTimeout(r, 3000)); await shot('stand-half', ['tv', tv], ['anna', ph.Anna]); await new Promise((r) => setTimeout(r, 6000));
 await shot('stand', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
 await go('Volgende ronde'); await tv.getByText('Het Geheime Dossier').first().waitFor(); await shot('dossierronde', ['tv', tv]);
 await go('Eerste vraag aankondigen'); await host.getByRole('button', { name: 'Verhaal tonen' }).waitFor(); await shot('map', ['tv', tv], ['anna', ph.Anna], ['bram', ph.Bram]);
@@ -77,7 +77,7 @@ const leak = await ph.Cem.evaluate(() => document.body.innerText); assert(!/van 
 await shot('discussie', ['tv', tv], ['anna', ph.Anna], ['bram', ph.Bram], ['regie', host]);
 await go('Stop de discussie en onthul'); await new Promise((r) => setTimeout(r, 1700)); await shot('strepen', ['tv', tv], ['anna', ph.Anna]); await new Promise((r) => setTimeout(r, 3500));
 await shot('schrijver', ['tv', tv], ['anna', ph.Anna], ['bram', ph.Bram], ['cem', ph.Cem]);
-await go('Tussenstand tonen'); await go('Volgende ronde'); await go('Eerste vraag aankondigen');
+await go('Tussenstand tonen'); await new Promise((r) => setTimeout(r, 9000)); await shot('stand-twee', ['tv', tv], ['cem', ph.Cem]); await go('Volgende ronde'); await go('Eerste vraag aankondigen');
 await ph.Anna.getByLabel('Je inzet').waitFor(); await ph.Anna.getByRole('button', { name: 'Alles' }).click(); await ph.Anna.getByRole('button', { name: 'Zet in' }).click();
 await shot('inzet', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
 await go('Inzet sluiten, vraag tonen'); await go('Antwoorden openen'); await all((p, n, k) => p.getByRole('button', { name: k % 2 ? /21/ : /14/ }).click());

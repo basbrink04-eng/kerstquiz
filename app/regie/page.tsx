@@ -109,8 +109,8 @@ function Desk({ token, out }: { token: string; out: () => void }) {
           {s.phase === 'lobby' && <section className="flex flex-col gap-2 rounded-xl bg-white p-4"><p>Open op de laptop aan de tv: <b>{typeof location === 'undefined' ? '' : location.host}/scherm</b></p><p>Spelers scannen de QR-code op tv, of gaan naar {typeof location === 'undefined' ? '' : location.host} met code <b>{s.code}</b>.</p></section>}
           {s.phase === 'stand' && s.standings!.some((r) => r.drank) && (
             <section className="flex flex-col gap-1 rounded-xl bg-white p-4">
-              <p>Drinken: <b>{s.standings!.filter((r) => r.drank === 'drinkt').map((r) => r.name).join(', ') || 'niemand'}</b></p>
-              <p>Uitdelen: <b>{s.standings!.filter((r) => r.drank === 'deelt').map((r) => r.name).join(', ')}</b></p>
+              <p className="rounded-lg bg-rood px-3 py-2 text-white">Drinken: <b>{s.standings!.filter((r) => r.drank === 'drinkt').map((r) => r.name).join(', ') || 'niemand'}</b></p>
+              <p className="rounded-lg bg-groen px-3 py-2 text-white">Uitdelen: <b>{s.standings!.filter((r) => r.drank === 'deelt').map((r) => r.name).join(', ')}</b></p>
               <p className="text-[#454d5e]">{DRINKEN} Iedere uitdeler kiest iemand anders.</p>
             </section>
           )}
@@ -127,8 +127,8 @@ function Desk({ token, out }: { token: string; out: () => void }) {
           )}
           {s.q?.kind === 'tongbreker' && s.phase === 'onthulling' && s.drank && (
             <section className="flex flex-col gap-1 rounded-xl bg-white p-4">
-              <p>Drinken: <b>{s.q.uitslag!.filter((x) => !x.n).map((x) => x.name).join(', ') || 'niemand'}</b></p>
-              <p>Uitdelen: <b>{s.q.uitslag!.filter((x) => x.n).map((x) => x.name).join(', ') || 'niemand'}</b></p>
+              <p className="rounded-lg bg-rood px-3 py-2 text-white">Drinken: <b>{s.q.uitslag!.filter((x) => !x.n).map((x) => x.name).join(', ') || 'niemand'}</b></p>
+              <p className="rounded-lg bg-groen px-3 py-2 text-white">Uitdelen: <b>{s.q.uitslag!.filter((x) => x.n).map((x) => x.name).join(', ') || 'niemand'}</b></p>
               <p className="text-[#454d5e]">{DRINKEN}</p>
             </section>
           )}
