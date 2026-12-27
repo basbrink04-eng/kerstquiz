@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { geluid, geluidAan } from '@/lib/geluid';
-import { punten, revealDelay, rpc, STRIKE_MS, useAfter, useLive, useSeconds, useWakeLock, waarde, type Named, type State } from '@/lib/quiz';
+import { DRINKEN, punten, revealDelay, rpc, STRIKE_MS, useAfter, useLive, useSeconds, useWakeLock, waarde, type Named, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -15,7 +15,8 @@ export default function Page() {
   const { state: live } = useLive<State>(s?.phase === 'open' || s?.phase === 'aankondiging' ? load : null, 'regie');
   const secs = useSeconds(s, now);
   useWakeLock();
-  const view = live && s && live.version === s.version ? live : s;
+  const view = live && s && live.version === s.version && live.now > s.now ? live : s;
+  const film = useFilm(view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
   const start = () => { geluidAan(); geluid.goed(); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
@@ -32,12 +33,33 @@ export default function Page() {
               <button onClick={start} className="rounded-full bg-goud font-semibold text-inkt" style={{ fontSize: u(2.4), padding: `${u(1.4)} ${u(4)}` }}>Start presentatie met geluid</button>
               <p className="text-mist" style={{ fontSize: u(1.6) }}>Je hoort daarna een kort signaal. Zo niet, zet dan het geluid van de tv aan.</p>
             </div>
-          ) : <Scene s={view} secs={secs} now={now} />}
+          ) : <Scene s={view} secs={secs} now={now} film={film} />}
       </div>
       {on && error && <p className="absolute bottom-0 left-0 bg-[#5a1f28]" style={{ padding: `${u(.6)} ${u(1.4)}`, fontSize: u(1.4) }}>Verbinding kwijt, we proberen het opnieuw</p>}
       {on && view?.pausedLeft != null && <div className="absolute inset-0 flex items-center justify-center bg-diep/85"><p className={head} style={{ fontSize: u(14) }}>Pauze</p></div>}
     </main>
   );
+}
+
+/** Haalt het filmpje al tijdens de aankondiging binnen, zodat het zonder haperen start. */
+function useFilm(url?: string | null) {
+  const [local, setLocal] = useState<{ url: string; src: string } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let src: string | null = null, gone = false;
+    fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { if (!gone) setLocal({ url, src: src = URL.createObjectURL(b) }); }).catch(() => {});
+    return () => { gone = true; if (src) URL.revokeObjectURL(src); };
+  }, [url]);
+  return local && local.url === url ? local.src : url ?? null;
+}
+
+function Film({ s, src }: { s: State; src: string | null }) {
+  const [first] = useState(src); // niet halverwege van bron wisselen
+  const [error, setError] = useState(false);
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const v = ref.current; if (!v) return; v.currentTime = 0; v.play().catch(() => {}); }, [s.fx]);
+  if (error || !first) return <p className="m-auto text-mist" style={{ fontSize: u(2.6) }}>Het filmpje wil niet laden. De vraag komt eraan.</p>;
+  return <video ref={ref} src={first} playsInline onError={() => setError(true)} className="op absolute inset-0 m-auto h-full w-full object-contain" />;
 }
 
 function Snow() {
@@ -48,17 +70,22 @@ function Snow() {
 }
 
 function useSounds(s: State | null, secs: number | null, now: () => number) {
-  const prev = useRef<{ key: string; joined: number; n: number; fx: number } | null>(null);
+  const prev = useRef<{ key: string; joined: number; n: number; fx: number; poging: number } | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (!s) return;
     const key = `${s.id}-${s.phase}-${s.q?.id}-${s.step}`, joined = s.people.filter((p) => p.joined).length, n = s.q?.answered?.length ?? 0, p = prev.current;
-    prev.current = { key, joined, n, fx: s.fx };
+    prev.current = { key, joined, n, fx: s.fx, poging: s.q?.poging ?? 1 };
     const url = s.phase === 'vraag' || s.phase === 'open' ? s.q?.audio : null;
     if (url && (p?.key !== key || p.fx !== s.fx)) {
       if (p?.fx !== s.fx || s.phase === 'vraag') { audio.current?.pause(); audio.current = new Audio(url); audio.current.play().catch(() => {}); }
     } else if (!url) { audio.current?.pause(); audio.current = null; }
     if (!p) return;
+    if (p.key === key && s.q?.kind === 'tongbreker') {
+      if (n > p.n) (s.q.uitslag?.at(-1)?.n ? geluid.goed : geluid.dicht)();
+      else if (n === p.n && (s.q.poging ?? 1) > p.poging) geluid.streep();
+      return;
+    }
     if (p.key === key) { if (joined > p.joined || n > p.n) geluid.binnen(); return; }
     if (s.phase === 'ronde' || s.phase === 'aankondiging') geluid.vraag();
     if (s.phase === 'open') geluid.open();
@@ -73,7 +100,7 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
   useEffect(() => { if (s && s.pausedLeft == null && secs != null && secs <= 5 && secs > 0) geluid.tik(); }, [secs]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-type P = { s: State; secs: number | null; now: () => number };
+type P = { s: State; secs: number | null; now: () => number; film: string | null };
 
 function Scene(p: P) {
   const { s } = p;
@@ -89,6 +116,8 @@ function Scene(p: P) {
   if (s.phase === 'stand') return <Standings key={key} s={s} />;
   if (s.phase === 'finale') return <Podium s={s} />;
   if (s.phase === 'aankondiging') return s.round!.style === 'dossier' ? <Folder key={key} s={s} /> : <Announce key={key} s={s} />;
+  if (s.phase === 'film') return <Film key={key} s={s} src={p.film} />;
+  if (s.q!.kind === 'tongbreker' && s.phase !== 'vraag') return <><Bar s={s} />{s.phase === 'open' ? <Turn s={s} /> : <TurnResult s={s} />}</>;
   return <Ask key={s.q!.id} {...p} />;
 }
 
@@ -122,8 +151,8 @@ function Lobby({ s }: { s: State }) {
 function Bar({ s, secs }: { s: State; secs?: number | null }) {
   const q = s.q!;
   return (
-    <div className="flex items-center justify-between" style={{ fontSize: u(2), height: u(6) }}>
-      <span className="font-display font-bold text-goud" style={{ fontSize: u(2.4) }}>{s.round!.title}<span className="font-sans font-normal text-mist" style={{ fontSize: u(1.9), marginLeft: u(1.6) }}>{q.isTiebreak ? 'Beslissingsvraag' : `${s.round!.style === 'dossier' ? 'Dossier' : 'Vraag'} ${q.nr} van ${q.total}, ${q.isWager ? 'eigen inzet' : `${q.points} punten`}`}</span></span>
+    <div className="flex items-center justify-between" style={{ height: u(6) }}>
+      <span className="font-display font-bold leading-tight text-goud" style={{ fontSize: u(2.8) }}>{s.round!.title}<span className="block font-sans font-normal text-mist" style={{ fontSize: u(1.9) }}>{q.isTiebreak ? 'Beslissingsvraag' : `${s.round!.style === 'dossier' ? 'Dossier' : 'Vraag'} ${q.nr} van ${q.total}, ${q.isWager ? 'eigen inzet' : `${q.points} punten${q.bonus ? ` plus ${q.bonus} bonus` : ''}`}`}</span></span>
       {secs != null && <span className={`font-display font-extrabold leading-none tabular-nums ${secs <= 5 ? 'text-goud' : ''}`} style={{ fontSize: u(6.5), animation: secs <= 5 && secs > 0 ? 'puls 1s infinite' : undefined }}>{secs}</span>}
     </div>
   );
@@ -137,7 +166,7 @@ function Announce({ s }: { s: State }) {
     <div className="m-auto flex flex-col items-center text-center" style={{ gap: u(1.2) }}>
       <p className="op text-mist" style={{ fontSize: u(2.8) }}>{q.isTiebreak ? 'Gelijke stand bovenaan' : q.isWager ? 'De laatste vraag gaat over' : `Vraag ${q.nr} van ${q.total}`}</p>
       <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(q.isWager || q.isTiebreak ? 10 : 20) }}>{q.isTiebreak ? 'De beslissing' : q.isWager ? q.category ?? 'Alles of niets' : q.points}</h1>
-      <p className="op" style={{ fontSize: u(3), animationDelay: '.3s' }}>{q.isTiebreak ? 'De beste schatting wint de quiz' : q.isWager ? 'Zet nu je punten in op je telefoon' : q.category ?? 'punten'}</p>
+      <p className="op" style={{ fontSize: u(3), animationDelay: '.3s' }}>{q.isTiebreak ? 'De beste schatting wint de quiz' : q.isWager ? 'Zet nu je punten in op je telefoon' : q.bonus ? `punten, en ${q.bonus} extra als je alles goed hebt` : q.category ?? 'punten'}</p>
       <div style={{ minHeight: u(4) }}><Jokers names={q.jokers} /></div>
     </div>
   );
@@ -176,11 +205,12 @@ function Ask({ s, secs, now }: P) {
             : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(long ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
         {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} />}
+        {q.kind === 'dubbel' && s.phase !== 'vraag' && <Double s={s} shown={shown} />}
         {(q.kind === 'getal' || q.kind === 'duur') && (s.phase === 'gesloten' || s.phase === 'onthulling') && <Guesses s={s} shown={shown} />}
         {s.phase === 'vraag' && !dossier && <Jokers names={q.jokers} />}
       </div>
       {s.phase === 'open' && <Who s={s} />}
-      {shown && q.kind === 'keuze' && (!q.isWager || q.void) && <Winners s={s} />}
+      {shown && (q.kind === 'keuze' || q.kind === 'dubbel') && (!q.isWager || q.void) && <Winners s={s} />}
     </>
   );
 }
@@ -204,6 +234,67 @@ function Options({ s, shown }: { s: State; shown: boolean }) {
   );
 }
 
+function Double({ s, shown }: { s: State; shown: boolean }) {
+  const q = s.q!;
+  const col = (head: string, options: string[], tally: number[] | undefined, good?: number | null) => (
+    <div className="flex flex-col" style={{ gap: u(.9) }}>
+      <h2 className="font-display font-bold text-goud" style={{ fontSize: u(2.6) }}>{head}</h2>
+      {options.map((o, i) => {
+        const right = shown && good === i;
+        return (
+          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'border-goud bg-goud text-inkt' : shown ? 'border-rand/40 bg-vlak/40 text-mist/50' : 'border-rand bg-vlak'}`}
+            style={{ minHeight: u(5.2), padding: `${u(.5)} ${u(1.8)}`, fontSize: u(o.length > 30 ? 1.9 : 2.4), animationDelay: `${i * .1}s` }}>
+            <span className="flex-1 font-medium leading-tight">{o}</span>
+            {tally && <span className="font-display font-extrabold" style={{ fontSize: u(3) }}>{tally[i]}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+  return <div className="grid grid-cols-2" style={{ gap: u(3) }}>{col(`${q.points} punten`, q.options!, q.tally as number[] | undefined, q.answer?.choice)}{col(`${q.prompt2 ?? 'En ook dit goed'}: ${q.bonus} bonus`, q.options2!, q.tally2, q.answer?.choice2)}</div>;
+}
+
+const Twister = ({ text, size }: { text: string; size: number }) => <p className="text-center font-semibold leading-tight text-balance" style={{ fontSize: u(text.length > 90 ? size * .75 : size) }}>{text}</p>;
+
+function Turn({ s }: { s: State }) {
+  const q = s.q!, done = new Map(q.uitslag!.map((x) => [x.name, x.n]));
+  return (
+    <>
+      <div className="flex flex-1 flex-col items-center justify-center" style={{ gap: u(2.4) }}>
+        <Twister text={q.prompt!} size={4.2} />
+        {q.beurt ? (
+          <div key={q.beurt} className="slag text-center">
+            <h1 className={`${head} text-goud`} style={{ fontSize: u(13) }}>{q.beurt}</h1>
+            <p style={{ fontSize: u(3), marginTop: u(.8) }}>{q.poging === 3 ? 'Laatste poging' : `Poging ${q.poging} van 3`}</p>
+          </div>
+        ) : <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(8) }}>Iedereen is geweest</h1>}
+      </div>
+      <div className="flex flex-wrap items-center justify-center" style={{ gap: u(.8), fontSize: u(1.8), minHeight: u(4) }}>
+        {s.people.filter((p) => p.joined).map((p) => <span key={p.id} className={`rounded-full border transition-colors ${done.get(p.name) ? 'border-goud bg-goud text-inkt' : done.has(p.name) ? 'border-licht bg-blauw text-white' : p.name === q.beurt ? 'border-goud' : 'border-rand text-mist'}`} style={{ padding: `${u(.3)} ${u(1.3)}` }}>{p.name}{done.has(p.name) ? (done.get(p.name) ? ' gelukt' : ' mislukt') : ''}</span>)}
+      </div>
+    </>
+  );
+}
+
+function TurnResult({ s }: { s: State }) {
+  const q = s.q!, col = (n: number, title: string, cls: string) => {
+    const names = q.uitslag!.filter((x) => x.n === n).map((x) => x.name);
+    return (
+      <div className={`slag flex flex-1 flex-col rounded-xl ${cls}`} style={{ padding: u(2.6), gap: u(1), animationDelay: n ? '.6s' : '0s' }}>
+        <h1 className={head} style={{ fontSize: u(5.6) }}>{title}</h1>
+        <div className="grid grid-cols-2 font-semibold" style={{ gap: `${u(.4)} ${u(2)}`, fontSize: u(3) }}>{names.length ? names.map((x) => <span key={x}>{x}</span>) : <span>Niemand</span>}</div>
+      </div>
+    );
+  };
+  return (
+    <div className="flex flex-1 flex-col justify-center" style={{ gap: u(2.4) }}>
+      <Twister text={q.prompt!} size={2.8} />
+      <div className="flex items-stretch" style={{ gap: u(2.4), minHeight: u(24) }}>{col(0, s.drank ? 'Drinken' : 'Mislukt', 'bg-blauw text-white')}{col(1, s.drank ? 'Delen uit' : 'Gelukt', 'bg-goud text-inkt')}</div>
+      <p className="text-center text-mist" style={{ fontSize: u(2) }}>{q.void ? 'Deze vraag telt niet mee.' : `${s.drank ? `${DRINKEN} ` : ''}Gelukt is ook ${q.points} punten.`}</p>
+    </div>
+  );
+}
+
 function Who({ s }: { s: State }) {
   const done = new Set(s.q!.answered ?? []);
   return (
@@ -215,7 +306,7 @@ function Who({ s }: { s: State }) {
 
 function Winners({ s }: { s: State }) {
   const q = s.q!;
-  const text = q.void ? 'Deze vraag telt niet mee.' : q.winners!.filter((w) => w.points > 0).map((w) => w.name).join(', ');
+  const text = q.void ? 'Deze vraag telt niet mee.' : q.winners!.filter((w) => w.points > 0).map((w) => (q.kind === 'dubbel' ? `${w.name} +${w.points}` : w.name)).join(', ');
   return <p className="op text-center" style={{ fontSize: u(2.3), minHeight: u(4) }}>{text ? <>{!q.void && <span className="text-mist">Goed: </span>}{text}</> : 'Niemand had het goed.'}</p>;
 }
 

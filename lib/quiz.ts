@@ -8,15 +8,17 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://mxqqcwpnjrqiprjrfot
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_m4udMZO2j6E-nVyt9NnjFw__pNU_UfV';
 export const db = createClient(URL, KEY, { auth: { persistSession: false } });
 
-export type Phase = 'lobby' | 'ronde' | 'aankondiging' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
-export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier';
+export type Phase = 'lobby' | 'ronde' | 'aankondiging' | 'film' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
+export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker';
 export type Named = { name: string; n: number };
 export type Question = {
   id: string; kind: Kind; category: string | null; points: number; seconds: number; isWager: boolean; isTiebreak: boolean;
   nr: number; total: number; jokers: string[]; answered?: string[];
   prompt?: string; image?: string | null; audio?: string | null; unit?: string | null; options?: string[];
+  film?: string | null; prompt2?: string | null; options2?: string[]; bonus?: number; tally2?: number[];
+  poging?: number; beurt?: string | null; uitslag?: Named[];
   tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
-  answer?: { choice: number | null; number: number | null; author: string | null; explanation: string | null };
+  answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null };
 };
 export type Drank = 'drinkt' | 'deelt' | null;
 export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number; drank?: Drank };
@@ -33,7 +35,7 @@ export type Me = {
 };
 export type Host = {
   players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];
-  solution: { prompt: string; options: string[]; choice: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null } | null;
+  solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null } | null;
   tie: boolean;
   list: { id: string; round: string; prompt: string; kind: Kind; points: number; status: string }[];
   log: { action: string; detail: string | null; at: number }[];
@@ -130,6 +132,11 @@ export function useAfter(at: number | null, now: () => number) {
   }, [at, now]);
   return left <= 0;
 }
+
+export const DRINKEN = 'Drie slokken, één shotje of een glas fris.';
+/** Een dubbele vraag bewaart beide keuzes in één getal: eerste + 100 × tweede. 99 is nog niet gekozen. */
+export const NIETS = 99;
+export const keuzes = (n: number): [number, number] => [n % 100, Math.floor(n / 100)];
 
 export const punten = (n: number) => n.toLocaleString('nl-NL');
 export function waarde(n: number | null | undefined, kind: Kind, unit?: string | null) {

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { errorText, punten, revealDelay, rpc, store, useAfter, useLive, useSeconds, useWakeLock, waarde, type Me, type State } from '@/lib/quiz';
+import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, store, useAfter, useLive, useSeconds, useWakeLock, waarde, type Me, type Question, type State } from '@/lib/quiz';
 
 type PlayerState = State & { me: Me };
 const KEY = 'kerstquiz-speler';
@@ -115,8 +115,9 @@ function Body(p: P) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
     case 'ronde': return <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
-    case 'vraag': return <><Prompt s={s} /><p className="text-mist">Luister naar de vraag. Daarna kun je antwoorden.</p></>;
-    case 'open': return s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dossier' ? <Vote {...p} /> : <Guess {...p} />;
+    case 'film': return <Look head="Kijk naar de televisie" text="Na het filmpje komt de vraag." />;
+    case 'vraag': return <><Prompt s={s} /><p className="text-mist">{s.q!.kind === 'tongbreker' ? 'Oefen vast in je hoofd. Straks ben jij aan de beurt.' : 'Luister naar de vraag. Daarna kun je antwoorden.'}</p></>;
+    case 'open': return s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'dossier' ? <Vote {...p} /> : <Guess {...p} />;
     case 'gesloten': return <Closed s={s} />;
     case 'onthulling': return <Result {...p} />;
     case 'stand': return <Standing me={s.me} />;
@@ -166,13 +167,13 @@ function Clock({ s, secs }: { s: State; secs: number | null }) {
 function Intro({ s, token, refresh }: P) {
   const { busy, error, send } = useSend(refresh);
   const q = s.q!, j = s.me.joker;
-  const allowed = s.round!.joker && q.kind !== 'dossier' && !q.isTiebreak;
+  const allowed = s.round!.joker && q.kind !== 'dossier' && q.kind !== 'tongbreker' && !q.isTiebreak;
   return (
     <div className="op my-auto flex flex-col gap-5 pb-10">
       <div>
         <p className="text-lg text-mist">{q.category ?? s.round!.title}</p>
         <h1 className={`${title} text-7xl text-goud`}>{q.isTiebreak ? 'Beslissing' : punten(q.points)}</h1>
-        {!q.isTiebreak && <p className="text-lg text-mist">punten te verdienen</p>}
+        {!q.isTiebreak && <p className="text-lg text-mist">punten te verdienen{q.bonus ? `, en ${q.bonus} bonus als je alles goed hebt` : ''}</p>}
       </div>
       <Fault text={error} />
       {allowed && (j === 'op' ? <p className="text-mist">Je joker is al gebruikt.</p> : (
@@ -235,6 +236,47 @@ function Choice({ s, token, secs, refresh }: P) {
   );
 }
 
+function Double({ s, token, secs, refresh }: P) {
+  const { busy, error, send } = useSend(refresh);
+  const [tapped, setTapped] = useState<number | null>(null);
+  const [a, b] = keuzes((busy ? tapped : s.me.answer) ?? NIETS * 100 + NIETS);
+  const shut = secs === 0 || s.pausedLeft != null, q = s.q!;
+  const pick = (x: number, y: number) => { const n = x + 100 * y; setTapped(n); send('quiz_antwoord', { p_token: token, p_question: q.id, p_number: n }); };
+  const button = (o: string, on: boolean, off: boolean, tap: () => void) => (
+    <button key={o} disabled={busy || shut || off} aria-pressed={on} onClick={tap}
+      className={`min-h-14 rounded-xl border-2 px-3 py-2 text-left font-medium leading-tight ${on ? 'border-licht bg-blauw' : 'border-rand bg-vlak'} ${off ? 'opacity-50' : ''}`}>{o}</button>
+  );
+  return (
+    <>
+      <Clock s={s} secs={secs} />
+      <Prompt s={s} />
+      <div className="grid grid-cols-2 gap-2">{q.options!.map((o, i) => button(o, a === i, false, () => pick(i, b)))}</div>
+      <h2 className="text-lg font-semibold">{q.prompt2} <span className="font-normal text-goud">+{q.bonus}</span></h2>
+      <div className="grid grid-cols-2 gap-2">{q.options2!.map((o, i) => button(o, b === i, a === NIETS, () => pick(a, i)))}</div>
+      <Fault text={error} />
+      <p role="status" className="text-mist">{busy ? 'Versturen…' : a === NIETS ? 'Kies eerst boven, dan onder.' : b === NIETS ? 'Ontvangen. Kies nu ook onder, voor de bonus.' : 'Ontvangen. Je kunt nog wijzigen zolang de klok loopt.'}</p>
+    </>
+  );
+}
+
+const Drink = ({ deals }: { deals: boolean }) => (
+  <div className={`slag mt-4 rounded-xl px-5 py-4 ${deals ? 'bg-goud text-inkt' : 'bg-blauw'}`} style={{ animationDelay: '.6s' }}>
+    <p className={`${title} text-4xl`}>{deals ? 'Jij deelt uit' : 'Jij drinkt'}</p>
+    <p className="mt-1 text-lg">{deals ? `Wijs iemand aan: ${DRINKEN[0].toLowerCase()}${DRINKEN.slice(1)} Iedere uitdeler kiest iemand anders.` : `${DRINKEN} Jij kiest.`}</p>
+  </div>
+);
+
+function Turn({ s }: { s: PlayerState }) {
+  const q = s.q!, mine = q.beurt === s.me.name;
+  return (
+    <div key={q.beurt} className="op my-auto flex flex-col gap-5 pb-10">
+      <h1 className={`${title} text-5xl ${mine ? 'text-goud' : ''}`}>{mine ? 'Jij bent!' : s.me.answered ? (s.me.answer ? 'Gelukt!' : 'Mislukt') : q.beurt ? `${q.beurt} is aan de beurt` : 'Iedereen is geweest'}</h1>
+      <Prompt s={s} />
+      <p className="text-lg text-mist">{mine ? (q.poging === 3 ? 'Laatste poging. In één keer goed uitspreken.' : `Poging ${q.poging} van 3. In één keer goed uitspreken.`) : s.me.answered ? (s.drank ? 'Straks zie je op tv wie er drinkt en wie er uitdeelt.' : 'Kijk naar de televisie.') : 'Jij komt straks aan de beurt.'}</p>
+    </div>
+  );
+}
+
 function Guess({ s, token, secs, refresh }: P) {
   const { busy, error, send } = useSend(refresh);
   const dur = s.q!.kind === 'duur', had = s.me.answered ? s.me.answer! : null;
@@ -294,10 +336,12 @@ function Vote({ s, token, secs, refresh }: P) {
   );
 }
 
+const both = (q: Question, a: number, b: number) => [q.options![a], q.options2![b]].filter(Boolean).join(', ');
+
 function Closed({ s }: { s: PlayerState }) {
   const q = s.q!, me = s.me;
   if (!me.answered) return <Look head="De tijd is om" text="Je hebt niets ingevuld. Volgende keer beter." />;
-  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dossier' ? s.people.find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
+  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' ? s.people.find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
   return <Look head={mine} text={q.kind === 'dossier' ? 'De stemmen liggen vast. Overtuig de rest!' : 'Je antwoord staat vast. Kijk naar de televisie.'} />;
 }
 
@@ -307,13 +351,14 @@ function Result({ s, now }: P) {
   const q = s.q!, m = s.me, pts = m.points ?? 0;
   if (q.void) return <Look head="Deze vraag telt niet mee" text="Niemand krijgt of verliest punten." />;
   const isAuthor = q.kind === 'dossier' && q.answer!.author === m.name;
-  const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : pts > 0 ? (q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
-  const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dossier' ? q.answer!.author : waarde(q.answer!.number, q.kind, q.unit);
+  const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : q.kind === 'tongbreker' ? (pts > 0 ? 'Gelukt!' : 'Mislukt') : pts > 0 ? (q.kind === 'dubbel' ? (keuzes(m.answer!)[1] === q.answer!.choice2 ? 'Allebei goed!' : 'Goed, zonder bonus') : q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
+  const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? q.answer!.author : waarde(q.answer!.number, q.kind, q.unit);
   return (
     <div className="slag my-auto flex flex-col gap-2 pb-16">
       <h1 className={`${title} text-5xl`}>{head}</h1>
       <p className={`font-display text-9xl font-extrabold leading-none ${pts > 0 ? 'text-goud' : 'text-mist'}`}>{pts > 0 ? '+' : ''}{punten(pts)}</p>
-      <p className="text-lg text-mist">Het juiste antwoord is {right}.{m.joker === 'nu' && pts > 0 ? ' Je joker heeft je punten verdubbeld.' : ''}</p>
+      {q.kind !== 'tongbreker' ? <p className="text-lg text-mist">Het juiste antwoord is {right}.{m.joker === 'nu' && pts > 0 ? ' Je joker heeft je punten verdubbeld.' : ''}</p>
+        : s.drank && m.answered && <Drink deals={!!m.answer} />}
     </div>
   );
 }
@@ -326,12 +371,7 @@ function Standing({ me, final }: { me: Me; final?: boolean }) {
       <p className="font-display text-[11rem] font-extrabold leading-[.85] text-goud">{me.rank}</p>
       <p className="mt-3 text-2xl font-semibold">{punten(me.total ?? 0)} punten</p>
       {!final && <p className="text-lg text-mist">{punten(me.round ?? 0)} deze ronde{up > 0 ? `, ${up} ${up === 1 ? 'plaats' : 'plaatsen'} omhoog` : up < 0 ? `, ${-up} ${up === -1 ? 'plaats' : 'plaatsen'} omlaag` : ''}</p>}
-      {!final && me.drank && (
-        <div className={`slag mt-4 rounded-xl px-5 py-4 ${me.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-blauw'}`} style={{ animationDelay: '.6s' }}>
-          <p className={`${title} text-4xl`}>{me.drank === 'deelt' ? 'Jij deelt uit' : 'Jij drinkt'}</p>
-          <p className="mt-1 text-lg">{me.drank === 'deelt' ? 'Wijs iemand aan: drie slokken, één shotje of een glas fris. Iedere uitdeler kiest iemand anders.' : 'Drie slokken, één shotje of een glas fris. Jij kiest.'}</p>
-        </div>
-      )}
+      {!final && me.drank && <Drink deals={me.drank === 'deelt'} />}
     </div>
   );
 }
