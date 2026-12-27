@@ -1,0 +1,13 @@
+{"titel":"Proefquiz","spelers":["Anna Test","Bram Test","Cem Test","Dirk Test","Eva Test","Finn Test","Gijs Test","Hugo Test","Iris Test"],
+"rondes":[
+{"naam":"Algemene kennis","joker":true,"vragen":[
+ {"id":"a1","type":"meerkeuze","punten":100,"vraag":"Welke kleur heeft een kerstmuts meestal?","tijd_seconden":30,"opties":["Rood","Blauw","Paars","Oranje"],"antwoord":"Rood","notitie":"Rustig voorlezen."},
+ {"id":"a2","type":"schatten","punten":300,"vraag":"Hoe lang duurt deze denkbeeldige fietstocht?","tijd_seconden":30,"antwoord":100,"eenheid":"minuten","invoer":"uren_en_minuten"},
+ {"id":"a3","type":"meerkeuze","punten":200,"vraag":"Deze vraag wordt overgeslagen.","tijd_seconden":30,"opties":["Ja","Nee"],"antwoord":"Ja"}]},
+{"naam":"Leeg","vragen":[{"id":"b1","type":"dossier","vraag":null,"schrijver":null}]},
+{"naam":"Het Geheime Dossier","joker":false,"vragen":[
+ {"id":"c1","type":"dossier","punten":200,"vraag":"Ik heb eens een hele kerstboom door een raam naar binnen getrokken, met lampjes en al.","tijd_seconden":45,"schrijver":"Bram Test"}]},
+{"naam":"Finale","joker":false,"vragen":[
+ {"id":"d1","type":"meerkeuze","punten":null,"vraag":"Hoeveel dagen telt de kerstvakantie in dit voorbeeld?","tijd_seconden":30,"opties":["7","14","21"],"antwoord":"14","inzet":true,"categorie":"Kerst & rekenen"}]}],
+"reserve":[{"id":"r1","type":"meerkeuze","punten":100,"vraag":"Reservevraag","opties":["A","B"],"antwoord":"A"}],
+"beslissingsvraag":{"id":"t","type":"schatten","punten":null,"vraag":"Hoeveel meter hoog is deze berg?","antwoord":2300,"eenheid":"meter"}}

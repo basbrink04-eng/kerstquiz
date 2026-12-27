@@ -1,0 +1,158 @@
+'use client';
+import { createClient } from '@supabase/supabase-js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+// Deze twee waarden zijn bedoeld om openbaar te zijn. De database geeft er alleen
+// de functies mee vrij uit supabase/migrations, nooit tabellen.
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://mxqqcwpnjrqiprjrfoth.supabase.co';
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_m4udMZO2j6E-nVyt9NnjFw__pNU_UfV';
+export const db = createClient(URL, KEY, { auth: { persistSession: false } });
+
+export type Phase = 'lobby' | 'ronde' | 'aankondiging' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
+export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier';
+export type Named = { name: string; n: number };
+export type Question = {
+  id: string; kind: Kind; category: string | null; points: number; seconds: number; isWager: boolean; isTiebreak: boolean;
+  nr: number; total: number; jokers: string[]; answered?: string[];
+  prompt?: string; image?: string | null; audio?: string | null; unit?: string | null; options?: string[];
+  tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
+  answer?: { choice: number | null; number: number | null; author: string | null; explanation: string | null };
+};
+export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number };
+export type State = {
+  id: string; code: string; phase: Phase; step: number; version: number; fx: number; now: number; phaseAt: number;
+  deadline: number | null; pausedLeft: number | null; title: string;
+  people: { id: string; name: string; joined: boolean }[];
+  round?: { title: string; subtitle: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
+  q?: Question; standings?: Row[];
+};
+export type Me = {
+  id: string; name: string; answer?: number | null; pick?: string | null; answered?: boolean; stake?: number | null; maxStake?: number;
+  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number;
+};
+export type Host = {
+  players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];
+  solution: { prompt: string; options: string[]; choice: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null } | null;
+  tie: boolean;
+  list: { id: string; round: string; prompt: string; kind: Kind; points: number; status: string }[];
+  log: { action: string; detail: string | null; at: number }[];
+};
+
+export async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await db.rpc(name, args);
+  if (error) {
+    const net = !error.code;
+    throw Object.assign(new Error(net ? 'Geen verbinding. Probeer het nog eens.' : error.message), { net });
+  }
+  return data as T;
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Er ging iets mis.');
+
+/** Houdt een scherm gelijk met de database: bij een seintje, bij terugkomst en als vangnet elke 4 seconden. */
+export function useLive<T extends State>(load: (() => Promise<T | null>) | null, topic: 'spel' | 'regie') {
+  const [state, setState] = useState<T | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const offset = useRef(0);
+  const seq = useRef(0), applied = useRef(0);
+
+  const refresh = useCallback(async () => {
+    if (!load) return;
+    const mine = ++seq.current, sent = Date.now();
+    try {
+      const s = await load();
+      if (mine < applied.current) return;
+      applied.current = mine;
+      if (s?.now) offset.current = s.now - (sent + Date.now()) / 2;
+      setState(s); setError(null);
+    } catch (e) {
+      if (mine >= applied.current) setError(errorText(e));
+    }
+  }, [load]);
+
+  useEffect(() => {
+    if (!load) return;
+    refresh();
+    const poll = setInterval(refresh, 4000);
+    const wake = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', refresh);
+    return () => { clearInterval(poll); document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', refresh); };
+  }, [load, refresh]);
+
+  const id = state?.id;
+  useEffect(() => {
+    if (!id) return;
+    const ch = db.channel(`${topic}:${id}`, { config: { private: true } })
+      .on('broadcast', { event: 'nieuw' }, refresh)
+      .subscribe((s) => { if (s === 'SUBSCRIBED') refresh(); });
+    return () => { db.removeChannel(ch); };
+  }, [id, topic, refresh]);
+
+  // Tijd om? Dan een seintje aan de database, die zelf controleert of het klopt.
+  const { phase, deadline, pausedLeft } = state ?? {};
+  useEffect(() => {
+    if (!id || phase !== 'open' || !deadline || pausedLeft != null) return;
+    const wait = deadline - (Date.now() + offset.current) + 1100;
+    const t = setTimeout(() => rpc('quiz_tijd_om', { p_game: id }).then(refresh, () => {}), Math.max(50, wait));
+    return () => clearTimeout(t);
+  }, [id, phase, deadline, pausedLeft, refresh]);
+
+  const now = useCallback(() => Date.now() + offset.current, []);
+  return { state, error, refresh, now };
+}
+
+/** Seconden op de klok, mee tikkend. */
+export function useSeconds(s: State | null | undefined, now: () => number) {
+  const [, tick] = useState(0);
+  const running = s?.phase === 'open' && s.pausedLeft == null;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(t);
+  }, [running]);
+  if (!s || s.phase !== 'open' || !s.deadline) return null;
+  return Math.max(0, Math.ceil(s.pausedLeft ?? (s.deadline - now()) / 1000));
+}
+
+/** Zoveel milliseconden na de onthulling mag de telefoon de uitslag tonen, zodat de tv eerst is. */
+export const STRIKE_MS = 420;
+export const revealDelay = (s: State) => (s.q?.kind === 'dossier' ? s.people.length * STRIKE_MS + 1200 : 1800);
+
+export function useAfter(at: number | null, now: () => number) {
+  const [, tick] = useState(0);
+  const left = at == null ? 0 : at - now();
+  useEffect(() => {
+    if (at == null || at <= now()) return;
+    const t = setTimeout(() => tick((n) => n + 1), at - now() + 20);
+    return () => clearTimeout(t);
+  }, [at, now]);
+  return left <= 0;
+}
+
+export const punten = (n: number) => n.toLocaleString('nl-NL');
+export function waarde(n: number | null | undefined, kind: Kind, unit?: string | null) {
+  if (n == null) return '';
+  if (kind === 'duur') {
+    const u = Math.floor(n / 60), m = Math.round(n % 60);
+    return [u ? `${punten(u)} uur` : '', m || !u ? `${m} min` : ''].filter(Boolean).join(' ');
+  }
+  if (unit === 'jaartal') return String(n);
+  return `${punten(n)}${unit ? ` ${unit}` : ''}`;
+}
+
+export function useWakeLock() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    const ask = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { lock = l; }, () => {}); };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    document.addEventListener('pointerdown', ask, { once: true });
+    return () => { document.removeEventListener('visibilitychange', ask); lock?.release().catch(() => {}); };
+  }, []);
+}
+
+export const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* privémodus */ } },
+};

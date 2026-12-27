@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-nacht: #0b1222;
+  --color-diep: #080d18;
+  --color-vlak: #1b2742;
+  --color-rand: #3b4b6d;
+  --color-mist: #c9d2e3;
+  --color-room: #f4f1e8;
+  --color-papier: #f0e6cd;
+  --color-inkt: #151a26;
+  --color-goud: #e0b354;
+  --color-blauw: #1557c0;
+  --color-licht: #4f9bff;
+  --font-sans: var(--f-body), system-ui, sans-serif;
+  --font-display: var(--f-display), 'Arial Narrow', sans-serif;
+  --font-typed: var(--f-typed), 'Courier New', monospace;
+}
+
+html, body { min-height: 100%; }
+body { background: var(--color-nacht); color: var(--color-room); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid #7db4ff; outline-offset: 2px; }
+
+@keyframes op { from { opacity: 0; transform: translateY(1.2rem); } }
+@keyframes slag { 0% { opacity: 0; transform: scale(1.5); } 60% { opacity: 1; transform: scale(.96); } }
+@keyframes draai { to { transform: rotate(360deg); } }
+@keyframes val { from { transform: translateY(-5vh); } to { transform: translateY(105vh); } }
+@keyframes puls { 50% { transform: scale(1.12); } }
+@keyframes open-map { from { transform: perspective(120vh) rotateX(-70deg); opacity: 0; } }
+.op { animation: op .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+.slag { animation: slag .6s cubic-bezier(.2, .8, .2, 1) backwards; }
+
+/* Televisie: --u is 1% van een 16:9-beeld, zodat alles op elk scherm even groot oogt. */
+.tv { --u: min(1vw, 1.7778vh); position: fixed; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% -10%, #213765, #101a31 55%, #080d18); font-size: calc(var(--u) * 2); }
+.tv-licht { position: absolute; left: 50%; top: -90vmax; width: 180vmax; height: 180vmax; margin-left: -90vmax; background: repeating-conic-gradient(#9fc3ff14 0 6deg, transparent 6deg 24deg); animation: draai 160s linear infinite; mask: radial-gradient(closest-side, #000, transparent 85%); }
+.tv-dossier { background: radial-gradient(90% 80% at 50% 40%, #1c2947, #0b111f 60%, #05080f); }
+.tv-finale { background: radial-gradient(110% 90% at 50% 0%, #4a3a16, #141a2c 55%, #080b14); }
+.vlok { position: absolute; top: 0; border-radius: 50%; background: #fff; animation: val linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+  .vlok { display: none; }
+}
