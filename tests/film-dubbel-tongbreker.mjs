@@ -9,9 +9,10 @@ mkdirSync(out, { recursive: true });
 const sql = (q) => execFileSync('psql', [DB, '-qAtc', q], { encoding: 'utf8' }).trim();
 const quiz = { titel: 'Proefquiz', spelers: ['Anna Test', 'Bram Test', 'Cem Test', 'Dirk Test', 'Eva Test', 'Finn Test', 'Gijs Test', 'Hugo Test', 'Iris Test'], reserve: [], rondes: [
   { naam: 'Muziek & entertainment', joker: true, vragen: [{ id: 'a', type: 'dubbel', film: 'http://localhost:3000/proef.webm', punten: 200, bonus: 100, tijd_seconden: 60, vraag: 'Van welk nummer was dit een parodie?', opties: ['Nummer Een', 'Nummer Twee', 'Nummer Drie', 'Nummer Vier'], antwoord: 'Nummer Twee', vraag2: 'De artiest', opties2: ['Artiest A', 'Artiest B', 'Artiest C', 'Artiest D'], antwoord2: 'Artiest C' }] },
-  { naam: 'Finale', vragen: [{ id: 'b', type: 'tongbreker', punten: 100, vraag: 'De kat krabt de krullen van de trap.', notitie: 'Eén adem.' }] }] };
+  { naam: 'Finale', vragen: [{ id: 'b', type: 'tongbreker', punten: 100, vraag: 'De kat krabt de krullen van de trap.', notitie: 'Eén adem.' },
+    { id: 'c', type: 'meerderheid', punten: 200, tijd_seconden: 30, vraag: 'Wie van ons is morgen te laat?' }, { id: 'd', type: 'stopklok', punten: 500, tijd_seconden: 40, antwoord: 5.04, vraag: 'Tik op stop na precies 5,04 seconden.' }] }] };
 sql(`update quiz.settings set host_hash=null, setup_code='start123', active_game=null`);
-assert.match(sql(`select quiz.importeer($q$${JSON.stringify(quiz)}$q$::jsonb)`), /^2 vragen.*geen$/);
+assert.match(sql(`select quiz.importeer($q$${JSON.stringify(quiz)}$q$::jsonb)`), /^4 vragen.*geen$/);
 
 const br = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--autoplay-policy=document-user-activation-required'] }), errors = [];
 const open = async (url, width, height, tag) => {
@@ -74,6 +75,27 @@ for (const n of names) {
 await tv.getByText('Iedereen is geweest').waitFor(); await shot('9-klaar', ['tv', tv], ['regie', host]);
 await go('Toon wie drinkt en wie uitdeelt'); await tv.getByText('Delen uit').waitFor(); await new Promise((r) => setTimeout(r, 1800)); await shot('10-uitslag', ['tv', tv], ['anna', ph.Anna], ['bram', ph.Bram], ['regie', host]);
 assert.equal(sql(`select count(*)||' '||sum(points) from quiz.score_events where reason='tongbreker' and game_id=(select active_game from quiz.settings)`), '6 600');
+
+// Wie van ons...?: vaste stem, uitslag geheim tot de onthulling, gelijke stand telt voor beide namen
+const active = 'game_id=(select active_game from quiz.settings)';
+const vote = async (n, w) => { await ph[n].getByRole('button', { name: w, exact: true }).click(); await ph[n].getByRole('button', { name: `Stem op ${w}, definitief` }).click(); };
+await go('Volgende vraag'); await go('Vraag tonen'); await go('Stemming openen'); await ph.Anna.getByRole('button', { name: 'Cem', exact: true }).waitFor();
+await Promise.all([vote('Anna', 'Cem'), vote('Bram', 'Cem'), vote('Cem', 'Dirk'), vote('Dirk', 'Dirk'), vote('Eva', 'Anna')]); await host.getByText('5 van 9 gestemd').waitFor(); await shot('11-stemmen', ['tv', tv], ['finn', ph.Finn]);
+await go('Nu sluiten'); await tv.getByText('De stemmen zijn binnen').waitFor(); assert(!/"n":/.test(await tv.evaluate(async () => document.body.innerText)));
+await go('Onthul de uitslag'); await tv.getByText('Cem en Dirk').waitFor(); await new Promise((r) => setTimeout(r, 1500)); await shot('12-gekozen', ['tv', tv], ['cem', ph.Cem], ['anna', ph.Anna], ['regie', host]);
+assert.equal(sql(`select count(*)||' '||sum(points) from quiz.score_events where reason='meerderheid' and ${active}`), '4 800');
+
+// Stopklok: elke telefoon meet zelf, ook met traag internet
+await go('Volgende vraag'); await go('Vraag tonen');
+await ph.Bram.route('**/rpc/quiz_antwoord', async (r) => { await new Promise((x) => setTimeout(x, 2500)); await r.continue(); });
+await go('Start het aftellen'); await tv.getByText('2', { exact: true }).waitFor(); await shot('13-aftellen', ['tv', tv], ['anna', ph.Anna]);
+const press = async (n, ms) => { const b = ph[n].getByRole('button', { name: 'Stop', exact: true }); await b.waitFor(); await ph[n].evaluate((t) => new Promise((ok) => setTimeout(() => { [...document.querySelectorAll('button')].find((x) => x.innerText === 'Stop').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ok(); }, t)), ms); };
+await Promise.all([press('Anna', 4800), press('Bram', 4800), press('Cem', 3000), (async () => { await ph.Eva.getByRole('button', { name: 'Stop', exact: true }).waitFor(); await ph.Eva.reload(); await press('Eva', 3000); })(), shot('14-loopt', ['tv', tv], ['anna', ph.Anna])]);
+await host.getByText('4 van 9 gestopt').waitFor(); await shot('15-gestopt', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
+const times = Object.fromEntries(sql(`select pa.name||'='||a.number from quiz.answers a join quiz.players p on p.id=a.player_id join quiz.participants pa on pa.id=p.participant_id join quiz.games g on g.gq_id=a.gq_id where g.id=(select active_game from quiz.settings)`).split('\n').map((x) => x.split('='))); console.log('tijden', times);
+assert(Math.abs(times.Bram - times.Anna) < 0.4 && times.Anna > 4.7 && times.Anna < 5.6 && times.Cem > 2.9 && times.Cem < 3.8, JSON.stringify(times));
+await go('Nu sluiten'); await go('Onthul de tijden'); await tv.getByText('Het doel').waitFor(); await new Promise((r) => setTimeout(r, 1500)); await shot('16-tijden', ['tv', tv], ['anna', ph.Anna], ['finn', ph.Finn]);
+assert.equal(sql(`select count(*)||' '||max(points) from quiz.score_events where reason='schatting' and ${active}`), '4 500');
 await go('Naar het eindklassement'); await tv.getByText('Het eindklassement').waitFor();
 for (const [n, p] of [...Object.entries(ph), ['regie', host]]) assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} schuift opzij`);
 console.log('klaar; fouten:', errors.length ? [...new Set(errors)] : 'geen'); await br.close();

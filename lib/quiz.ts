@@ -9,7 +9,7 @@ const KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_m4udMZO2j6E-
 export const db = createClient(URL, KEY, { auth: { persistSession: false } });
 
 export type Phase = 'lobby' | 'ronde' | 'aankondiging' | 'film' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
-export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker';
+export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker' | 'meerderheid' | 'stop';
 export type Named = { name: string; n: number };
 export type Question = {
   id: string; kind: Kind; category: string | null; points: number; seconds: number; isWager: boolean; isTiebreak: boolean;
@@ -18,7 +18,7 @@ export type Question = {
   film?: string | null; prompt2?: string | null; options2?: string[]; bonus?: number; tally2?: number[];
   poging?: number; beurt?: string | null; uitslag?: Named[];
   tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
-  answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null };
+  answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null; meest?: string[] | null };
 };
 export type Drank = 'drinkt' | 'deelt' | null;
 export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number; drank?: Drank };
@@ -138,6 +138,19 @@ export const DRINKEN = 'Drie slokken, één shotje of een glas fris.';
 export const NIETS = 99;
 export const keuzes = (n: number): [number, number] => [n % 100, Math.floor(n / 100)];
 
+/** Stopklok: na het openen telt elk scherm eerst af, dan pas loopt de tijd. */
+export const AFTEL_MS = 4000;
+export function useAftellen(s: State, now: () => number) {
+  const [start] = useState(() => performance.now() + s.phaseAt + AFTEL_MS - now()); // één keer bepaald, zodat bijstellen van de klok niets verschuift
+  const [left, setLeft] = useState(() => Math.ceil((start - performance.now()) / 1000));
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft(left - 1), Math.max(0, start - (left - 1) * 1000 - performance.now()));
+    return () => clearTimeout(t);
+  }, [left, start]);
+  return { left, start };
+}
+
 export const punten = (n: number) => n.toLocaleString('nl-NL');
 export function waarde(n: number | null | undefined, kind: Kind, unit?: string | null) {
   if (n == null) return '';
@@ -145,6 +158,7 @@ export function waarde(n: number | null | undefined, kind: Kind, unit?: string |
     const u = Math.floor(n / 60), m = Math.round(n % 60);
     return [u ? `${punten(u)} uur` : '', m || !u ? `${m} min` : ''].filter(Boolean).join(' ');
   }
+  if (kind === 'stop') return `${n.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
   if (unit === 'jaartal') return String(n);
   return `${punten(n)}${unit ? ` ${unit}` : ''}`;
 }
