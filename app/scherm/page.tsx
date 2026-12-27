@@ -164,7 +164,7 @@ function Ask({ s, secs, now }: P) {
   const shown = useAfter(s.phase === 'onthulling' ? s.phaseAt + revealDelay(s) - 500 : null, now) && s.phase === 'onthulling';
   if (dossier && s.phase === 'onthulling') return <><Bar s={s} />{shown ? <Author s={s} /> : <Strike s={s} now={now} />}</>;
   if (dossier && s.phase === 'gesloten') return <><Bar s={s} /><Accused tally={(q.tally ?? []) as Named[]} /></>;
-  const long = (q.prompt?.length ?? 0) > 110;
+  const guesses = (q.kind === 'getal' || q.kind === 'duur') && shown, long = (q.prompt?.length ?? 0) > (guesses ? 45 : 110);
   return (
     <>
       <Bar s={s} secs={secs} />
@@ -173,7 +173,7 @@ function Ask({ s, secs, now }: P) {
           {q.image && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(44) }} />}
           {dossier && !q.image
             ? <p className="flex-1 rounded bg-papier font-typed leading-snug text-inkt" style={{ fontSize: u((q.prompt?.length ?? 0) > 260 ? 2.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}>“{q.prompt}”</p>
-            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(long ? 3.3 : 4.2) }}>{q.prompt}</h1>}
+            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(long ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
         {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} />}
         {(q.kind === 'getal' || q.kind === 'duur') && (s.phase === 'gesloten' || s.phase === 'onthulling') && <Guesses s={s} shown={shown} />}
