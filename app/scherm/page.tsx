@@ -30,7 +30,7 @@ export default function Page() {
             <div className="m-auto flex flex-col items-center text-center" style={{ gap: u(3) }}>
               <h1 className={head} style={{ fontSize: u(11) }}>Kerstquiz <span className="whitespace-nowrap">2026</span></h1>
               <button onClick={start} className="rounded-full bg-goud font-semibold text-inkt" style={{ fontSize: u(2.4), padding: `${u(1.4)} ${u(4)}` }}>Start presentatie met geluid</button>
-              <p className="text-mist" style={{ fontSize: u(1.6) }}>Je hoort nu een fanfare. Zo niet, zet dan het geluid van de tv aan.</p>
+              <p className="text-mist" style={{ fontSize: u(1.6) }}>Je hoort daarna een kort signaal. Zo niet, zet dan het geluid van de tv aan.</p>
             </div>
           ) : <Scene s={view} secs={secs} now={now} />}
       </div>
@@ -180,7 +180,7 @@ function Ask({ s, secs, now }: P) {
         {s.phase === 'vraag' && !dossier && <Jokers names={q.jokers} />}
       </div>
       {s.phase === 'open' && <Who s={s} />}
-      {shown && q.kind === 'keuze' && <Winners s={s} />}
+      {shown && q.kind === 'keuze' && (!q.isWager || q.void) && <Winners s={s} />}
     </>
   );
 }
@@ -313,7 +313,7 @@ function Standings({ s }: { s: State }) {
 
 function Podium({ s }: { s: State }) {
   const rows = s.standings!, by = (n: number) => rows[n - 1], rest = rows.slice(3);
-  const blocks: [number, number, string][] = [[2, 15, '#aab4c6'], [1, 21, '#e0b354'], [3, 10, '#b57a4a']];
+  const blocks: [number, number, string][] = [[2, 15, '#aab4c6'], [1, 21, '#e0b354'], [3, 12, '#b57a4a']];
   return (
     <>
       <h1 key={s.step >= 3 ? 'w' : 't'} className={`slag ${head} text-center`} style={{ fontSize: u(5.6) }}>{s.step >= 3 && by(1)?.name ? `${by(1).name} wint de Kerstquiz!` : 'Het eindklassement'}</h1>
@@ -322,7 +322,7 @@ function Podium({ s }: { s: State }) {
           {blocks.filter(([n]) => by(n)).map(([n, h, c]) => (
             <div key={n} className="flex flex-col items-center" style={{ width: u(17) }}>
               {by(n).name && <div key={by(n).name} className="slag text-center"><p className={head} style={{ fontSize: u(n === 1 ? 5.4 : 4) }}>{by(n).name}</p><p className="font-semibold" style={{ fontSize: u(2.2), marginBottom: u(1) }}>{punten(by(n).total!)}</p></div>}
-              <div className="flex w-full justify-center rounded-t-lg font-display font-extrabold text-inkt" style={{ height: u(h), background: `linear-gradient(${c}, ${c}99)`, fontSize: u(8), paddingTop: u(1) }}>{by(n).name ? by(n).rank : '?'}</div>
+              <div className="flex w-full justify-center rounded-t-lg font-display font-extrabold leading-none text-inkt" style={{ height: u(h), background: `linear-gradient(${c}, ${c}99)`, fontSize: u(8), paddingTop: u(1.8) }}>{by(n).name ? by(n).rank : '?'}</div>
             </div>
           ))}
         </div>
