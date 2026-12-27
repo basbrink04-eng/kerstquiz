@@ -1,4 +1,4 @@
-{"titel":"Proefquiz","spelers":["Anna Test","Bram Test","Cem Test","Dirk Test","Eva Test","Finn Test","Gijs Test","Hugo Test","Iris Test"],
+{"titel":"Proefquiz","spelers":["Anna Test","Bram Test","Cem Test","Dirk Test","Eva Test","Finn Test","Gijs Test","Hugo Test","Iris Test","Thomas Test"],
 "rondes":[
 {"naam":"Algemene kennis","joker":true,"vragen":[
  {"id":"a1","type":"meerkeuze","punten":100,"vraag":"Welke kleur heeft een kerstmuts meestal?","tijd_seconden":30,"opties":["Rood","Blauw","Paars","Oranje"],"antwoord":"Rood","notitie":"Rustig voorlezen."},

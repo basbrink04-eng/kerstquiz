@@ -1,4 +1,4 @@
-// Speelt de proefquiz via echte browserpagina's: negen telefoons, de regie en de tv.
+// Speelt de proefquiz via echte browserpagina's: tien telefoons, de regie en de tv.
 // Vooraf: sh tests/reset.sh, npm run build, npx next start -p 3000. Schermafbeeldingen in $UIT.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
@@ -33,12 +33,12 @@ const tv = await open('/scherm', 1280, 720, 'tv');
 await shot('start', ['tv', tv], ['regie', host]);
 await tv.getByRole('button', { name: /Start presentatie/ }).click();
 
-const names = ['Anna', 'Bram', 'Cem', 'Dirk', 'Eva', 'Finn', 'Gijs', 'Hugo', 'Iris'];
+const names = ['Anna', 'Bram', 'Cem', 'Dirk', 'Eva', 'Finn', 'Gijs', 'Hugo', 'Iris', 'Thomas'];
 const ph = Object.fromEntries(await Promise.all(names.map(async (n, k) => [n, await open(`/?c=${code}`, k % 2 ? 390 : 360, k % 2 ? 844 : 640, n)])));
 await ph.Anna.getByRole('button', { name: 'Anna', exact: true }).waitFor();
 await shot('naam', ['anna', ph.Anna]);
-await Promise.all(names.slice(0, 8).map(async (n) => { await ph[n].getByRole('button', { name: n, exact: true }).click(); await ph[n].getByRole('button', { name: `Ik ben ${n}` }).click(); }));
-await tv.getByText('8 van 9 binnen').waitFor();
+await Promise.all(names.filter((n) => n !== 'Iris').map(async (n) => { await ph[n].getByRole('button', { name: n, exact: true }).click(); await ph[n].getByRole('button', { name: `Ik ben ${n}` }).click(); }));
+await tv.getByText('9 van 10 binnen').waitFor();
 await shot('lobby', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
 await ph.Iris.getByRole('button', { name: 'Iris', exact: true }).click(); await ph.Iris.getByRole('button', { name: 'Ik ben Iris' }).click();
 await tv.getByText('Iedereen is er').waitFor();

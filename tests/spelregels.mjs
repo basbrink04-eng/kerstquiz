@@ -38,7 +38,7 @@ const me = (x) => rpc('quiz_speler', { p_token: P[x].tok });
 const ans = (x, num, who = null) => me(x).then((m) => rpc('quiz_antwoord', { p_token: P[x].tok, p_question: m.q.id, p_number: num, p_participant: who && P[who].pid }));
 const names = Object.keys(P);
 const total = (st, x) => st.host.players.find((p) => p.name === x).total;
-ok('negen spelers tegelijk aangemeld');
+ok('tien spelers tegelijk aangemeld');
 
 // Realtime: seintjes komen aan, spelers kunnen er zelf geen versturen
 let pings = 0;
@@ -76,7 +76,7 @@ ok('meerkeuze: snelheid, joker en wijzigen');
 // Vraag 2: schatten met gelijke stand; iedereen klaar verkort de klok; sluit vanzelf
 s = await next(); await fails(rpc('quiz_joker', { p_token: P.Anna.tok, p_aan: true }), /al gebruikt/);
 await next(); await next();
-const g = { Anna: 100, Bram: 90, Cem: 110, Dirk: 130, Eva: 140, Finn: 200, Gijs: 5, Hugo: 300, Iris: 1000 };
+const g = { Anna: 100, Bram: 90, Cem: 110, Dirk: 130, Eva: 140, Finn: 200, Gijs: 5, Hugo: 300, Iris: 1000, Thomas: 2000 };
 const before = names.reduce((o, x) => (o[x] = total(s, x), o), {});
 await Promise.all(names.map((x) => ans(x, g[x])));
 s = await host(); assert(s.deadline - s.now <= 3000); await rpc('quiz_tijd_om', { p_game: s.id }); assert.equal((await host()).phase, 'open');
@@ -84,7 +84,7 @@ await new Promise((r) => setTimeout(r, 4300)); await Promise.all([1, 2, 3].map((
 s = await host(); assert.equal(s.phase, 'gesloten');
 s = await next();
 const got = Object.fromEntries(names.map((x) => [x, total(s, x) - before[x]]));
-assert.deepEqual(got, { Anna: 300, Bram: 210, Cem: 210, Dirk: 120, Eva: 120, Finn: 0, Gijs: 0, Hugo: 0, Iris: 0 });
+assert.deepEqual(got, { Anna: 300, Bram: 210, Cem: 210, Dirk: 120, Eva: 120, Finn: 0, Gijs: 0, Hugo: 0, Iris: 0, Thomas: 0 });
 ok('schatten: verdeling en automatisch sluiten');
 await act('ongeldig'); await act('ongeldig'); s = await host(); assert.equal(total(s, 'Bram'), 0); assert.equal(total(s, 'Anna'), 240); ok('ongeldig verklaren draait punten één keer terug');
 

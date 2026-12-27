@@ -298,6 +298,7 @@ function Turn({ s }: { s: State }) {
           <div key={q.beurt} className="slag text-center">
             <h1 className={`${head} text-goud`} style={{ fontSize: u(13) }}>{q.beurt}</h1>
             <p style={{ fontSize: u(3), marginTop: u(.8) }}>{q.poging === 3 ? 'Laatste poging' : `Poging ${q.poging} van 3`}</p>
+            {q.category && <p className="text-mist" style={{ fontSize: u(2.2), marginTop: u(.4) }}>{q.category}</p>}
           </div>
         ) : <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(8) }}>Iedereen is geweest</h1>}
       </div>
@@ -346,13 +347,14 @@ function Guesses({ s, shown }: { s: State; shown: boolean }) {
   const q = s.q!, pts = new Map(q.winners?.map((w) => [w.name, w.points])), a = q.answer?.number;
   const list = [...((q.tally ?? []) as Named[])];
   if (shown && a != null) list.sort((x, y) => Math.abs(x.n - a) - Math.abs(y.n - a));
+  const pad = list.length > 9 ? .2 : .35;
   return (
     <div className="flex items-center" style={{ gap: u(4) }}>
       {shown && <div className="slag text-center" style={{ minWidth: u(28) }}><p className="text-mist" style={{ fontSize: u(2.2) }}>{q.kind === 'stop' ? 'Het doel' : 'Het juiste antwoord'}</p><p className={`${head} text-goud`} style={{ fontSize: u(8) }}>{waarde(a, q.kind, q.unit)}</p>{q.void && <p>Deze vraag telt niet mee.</p>}</div>}
-      <div className={`grid flex-1 ${shown ? 'grid-cols-1' : 'grid-cols-3'}`} style={{ gap: shown ? u(.35) : u(1), fontSize: u(shown ? 1.9 : 2.2) }}>
+      <div className={`grid flex-1 ${shown ? 'grid-cols-1' : 'grid-cols-3'}`} style={{ gap: shown ? u(pad) : u(1), fontSize: u(shown ? (list.length > 9 ? 1.8 : 1.9) : 2.2) }}>
         {list.length === 0 && <p className="text-mist">Niemand heeft iets ingevuld.</p>}
         {list.map((g, i) => (
-          <div key={g.name + shown} className={`op flex justify-between rounded-md ${shown && pts.get(g.name) ? 'bg-vlak' : shown ? 'text-mist/70' : 'bg-vlak'}`} style={{ padding: `${u(shown ? .35 : .8)} ${u(1.4)}`, gap: u(1.4), animationDelay: `${i * .07}s` }}>
+          <div key={g.name + shown} className={`op flex justify-between rounded-md ${shown && pts.get(g.name) ? 'bg-vlak' : shown ? 'text-mist/70' : 'bg-vlak'}`} style={{ padding: `${u(shown ? pad : .8)} ${u(1.4)}`, gap: u(1.4), animationDelay: `${i * .07}s` }}>
             <span className="flex-1">{g.name}</span><b className="font-semibold">{waarde(g.n, q.kind, q.unit)}</b>
             {shown && <span className="text-right font-semibold text-goud" style={{ minWidth: u(5) }}>{pts.get(g.name) ? `+${pts.get(g.name)}` : ''}</span>}
           </div>
@@ -390,8 +392,8 @@ function Strike({ s, now }: { s: State; now: () => number }) {
   const gone = new Set(order.slice(0, Math.max(0, Math.floor((now() - s.phaseAt) / STRIKE_MS))));
   const last = gone.size === order.length;
   return (
-    <div className="grid flex-1 grid-cols-3 content-center" style={{ gap: u(1.6) }}>
-      {s.people.map((p) => <div key={p.id} className={`rounded-lg text-center font-display font-bold transition-all duration-300 ${gone.has(p.name) ? 'scale-95 bg-[#101829] text-[#5d6980] line-through' : last ? 'scale-105 bg-goud text-inkt' : 'bg-[#2b3a5c]'}`} style={{ padding: `${u(2)} 0`, fontSize: u(4) }}>{p.name}</div>)}
+    <div className={`grid flex-1 content-center ${s.people.length > 9 ? 'grid-cols-5' : 'grid-cols-3'}`} style={{ gap: u(1.6) }}>
+      {s.people.map((p) => <div key={p.id} className={`rounded-lg text-center font-display font-bold transition-all duration-300 ${gone.has(p.name) ? 'scale-95 bg-[#101829] text-[#5d6980] line-through' : last ? 'scale-105 bg-goud text-inkt' : 'bg-[#2b3a5c]'}`} style={{ padding: `${u(s.people.length > 9 ? 3 : 2)} 0`, fontSize: u(s.people.length > 9 ? 3.6 : 4) }}>{p.name}</div>)}
     </div>
   );
 }
@@ -410,26 +412,26 @@ function Author({ s }: { s: State }) {
 }
 
 function Standings({ s }: { s: State }) {
-  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), late = rows.length * .7 + .4;
+  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), late = rows.length * .7 + .4, tight = rows.length > 9;
   return (
     <>
       <div className="flex items-end justify-between" style={{ gap: u(3) }}>
         <h1 className={head} style={{ fontSize: u(5.4) }}>Tussenstand</h1>
         {rows.some((r) => r.drank) && <p className="op text-right leading-snug" style={{ fontSize: u(1.7), animationDelay: `${late}s` }}>Drie slokken, één shotje of een glas fris.<br /><span className="text-mist">Iedere uitdeler kiest iemand anders.</span></p>}
       </div>
-      <div className="flex flex-1 flex-col justify-center" style={{ gap: u(.6) }}>
+      <div className="flex flex-1 flex-col justify-center" style={{ gap: u(tight ? .5 : .6) }}>
         {rows.map((r, i) => {
           const up = r.prev! - r.rank, top = r.rank <= 3;
           return (
-            <div key={r.pos} className="op flex items-center" style={{ gap: u(1.6), fontSize: u(top ? 2.6 : 2.1), animationDelay: `${(rows.length - 1 - i) * .7}s`, height: u(top ? 5 : 3.9) }}>
-              <span className={`text-right font-display font-extrabold ${top ? 'text-goud' : 'text-mist'}`} style={{ width: u(4), fontSize: u(top ? 4.4 : 3) }}>{r.rank}</span>
+            <div key={r.pos} className="op flex items-center" style={{ gap: u(1.6), fontSize: u(top ? 2.6 : 2.1), animationDelay: `${(rows.length - 1 - i) * .7}s`, height: u(top ? (tight ? 4.5 : 5) : tight ? 3.5 : 3.9) }}>
+              <span className={`text-right font-display font-extrabold ${top ? 'text-goud' : 'text-mist'}`} style={{ width: u(4), fontSize: u(top ? (tight ? 4 : 4.4) : tight ? 2.7 : 3) }}>{r.rank}</span>
               <span className="relative flex h-full flex-1 items-center overflow-hidden rounded-md bg-vlak/60" style={{ padding: `0 ${u(1.6)}` }}>
                 <span className={`absolute inset-y-0 left-0 ${top ? 'bg-blauw' : 'bg-[#2b3a5c]'}`} style={{ width: `${Math.max(0, (r.total! / max) * 100)}%` }} />
                 <span className="relative font-semibold">{r.name}</span>
                 <span className="relative ml-auto font-display font-bold tabular-nums">{punten(r.total!)}</span>
               </span>
               <span className="text-mist" style={{ width: u(9), fontSize: u(1.7) }}>{s.round!.nr > 1 && up !== 0 ? `${Math.abs(up)} ${up > 0 ? 'omhoog' : 'omlaag'}` : ''}</span>
-              {rows.some((x) => x.drank) && <span style={{ width: u(11) }}>{r.drank && <span className={`slag inline-block w-full rounded-full text-center font-semibold ${r.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-licht text-inkt'}`} style={{ fontSize: u(1.8), padding: `${u(.25)} 0`, animationDelay: `${late}s` }}>{r.drank === 'deelt' ? 'deelt uit' : 'drinkt'}</span>}</span>}
+              {rows.some((x) => x.drank) && <span style={{ width: u(11) }}>{r.drank && <span className={`slag inline-block w-full rounded-full text-center font-semibold ${r.drank === 'deelt' ? 'bg-goud text-inkt' : 'bg-licht text-inkt'}`} style={{ fontSize: u(tight ? 1.7 : 1.8), padding: `${u(tight ? .1 : .25)} 0`, animationDelay: `${late}s` }}>{r.drank === 'deelt' ? 'deelt uit' : 'drinkt'}</span>}</span>}
             </div>
           );
         })}

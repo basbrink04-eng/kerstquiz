@@ -267,12 +267,12 @@ const Drink = ({ deals }: { deals: boolean }) => (
 );
 
 function Turn({ s }: { s: PlayerState }) {
-  const q = s.q!, mine = q.beurt === s.me.name;
+  const q = s.q!, mine = q.beurt === s.me.name, rule = q.category ?? 'In één keer goed uitspreken';
   return (
     <div key={q.beurt} className="op my-auto flex flex-col gap-5 pb-10">
       <h1 className={`${title} text-5xl ${mine ? 'text-goud' : ''}`}>{mine ? 'Jij bent!' : s.me.answered ? (s.me.answer ? 'Gelukt!' : 'Mislukt') : q.beurt ? `${q.beurt} is aan de beurt` : 'Iedereen is geweest'}</h1>
       <Prompt s={s} />
-      <p className="text-lg text-mist">{mine ? (q.poging === 3 ? 'Laatste poging. In één keer goed uitspreken.' : `Poging ${q.poging} van 3. In één keer goed uitspreken.`) : s.me.answered ? (s.drank ? 'Straks zie je op tv wie er drinkt en wie er uitdeelt.' : 'Kijk naar de televisie.') : 'Jij komt straks aan de beurt.'}</p>
+      <p className="text-lg text-mist">{mine ? (q.poging === 3 ? `Laatste poging. ${rule}.` : `Poging ${q.poging} van 3. ${rule}.`) : s.me.answered ? (s.drank ? 'Straks zie je op tv wie er drinkt en wie er uitdeelt.' : 'Kijk naar de televisie.') : 'Jij komt straks aan de beurt.'}</p>
     </div>
   );
 }
