@@ -18,6 +18,7 @@ export type Question = {
   film?: string | null; prompt2?: string | null; options2?: string[]; bonus?: number; tally2?: number[];
   poging?: number; beurt?: string | null; uitslag?: Named[];
   tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
+  filmNa?: string | null; filmNaMs?: number | null;
   answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null; meest?: string[] | null };
 };
 export type Drank = 'drinkt' | 'deelt' | null;
@@ -25,7 +26,7 @@ export type Row = { name: string | null; total: number | null; round: number | n
 export type State = {
   id: string; code: string; phase: Phase; step: number; version: number; fx: number; now: number; phaseAt: number;
   deadline: number | null; pausedLeft: number | null; title: string; drank: boolean; stem: boolean;
-  people: { id: string; name: string; joined: boolean }[];
+  people: { id: string; name: string; photo?: string | null; joined: boolean }[];
   welkom?: string | null;
   round?: { title: string; subtitle: string | null; film?: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
   q?: Question; standings?: Row[];
@@ -121,7 +122,10 @@ export function useSeconds(s: State | null | undefined, now: () => number) {
 
 /** Zoveel milliseconden na de onthulling mag de telefoon de uitslag tonen, zodat de tv eerst is. */
 export const STRIKE_MS = 420;
-export const revealDelay = (s: State) => (s.q?.kind === 'dossier' ? s.people.length * STRIKE_MS + 1200 : 1800);
+/** Bij meerkeuze vallen eerst foute antwoorden weg, tot er nog twee over zijn. */
+export const AFVAL_MS = 700;
+export const afvallers = (q?: Question) => (q?.kind === 'keuze' || q?.kind === 'dubbel' ? Math.max(0, q.options!.length - 2) : 0);
+export const revealDelay = (s: State) => (s.q?.filmNaMs ?? 0) + (s.q?.kind === 'dossier' ? s.people.length * STRIKE_MS + 1200 : afvallers(s.q) * AFVAL_MS + 1800);
 
 export function useAfter(at: number | null, now: () => number) {
   const [, tick] = useState(0);

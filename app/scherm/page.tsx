@@ -1,8 +1,8 @@
 'use client';
 import QRCode from 'qrcode';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { geluidAan, speel, trede } from '@/lib/geluid';
-import { AFTEL_MS, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Named, type Row, type State } from '@/lib/quiz';
+import { AFTEL_MS, AFVAL_MS, afvallers, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -16,7 +16,7 @@ export default function Page() {
   const clock = useSeconds(s, now), secs = s?.q?.kind === 'stop' ? null : clock; // bij de stopklok verraadt de tv geen tijd
   useWakeLock();
   const view = live && s && live.version === s.version && live.now > s.now ? live : s;
-  const film = useFilm(view?.phase === 'ronde' ? view.round?.film : view?.q?.film);
+  const film = useFilm(view?.phase === 'ronde' ? view.round?.film : view?.phase === 'onthulling' ? view.q?.filmNa : view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
   // Staat de presentatie in twee tabbladen open, dan praat Roos dubbel. Alleen het laatst gestarte scherm blijft aan.
@@ -29,11 +29,12 @@ export default function Page() {
   }, []);
 
   const start = () => { kanaal.current?.postMessage('start'); geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
+  const people = view?.people, fotos = useMemo(() => new Map(people?.flatMap((p) => (p.photo ? [[p.name, p.photo] as const] : []))), [people]);
   const style = view?.round?.style, plain = !view || view.phase === 'lobby';
   return (
     <main className={`tv ${!plain && style === 'dossier' ? 'tv-dossier' : ''} ${(!plain && style === 'finale') || view?.phase === 'finale' ? 'tv-finale' : ''}`}>
       <div className="tv-licht" aria-hidden />
-      <Snow />
+      {style !== 'dossier' && <Snow />}
       <div className="absolute inset-0 m-auto flex flex-col" style={{ width: u(100), height: u(56.25), padding: `${u(3.2)} ${u(5)}` }}>
         {!view ? <p className="m-auto text-mist">{error ? 'Er is nog geen quiz gestart. Start hem in de regie.' : 'Even verbinden…'}</p>
           : !on ? (
@@ -42,12 +43,56 @@ export default function Page() {
               <button onClick={start} className="rounded-full bg-goud font-semibold text-inkt" style={{ fontSize: u(2.4), padding: `${u(1.4)} ${u(4)}` }}>Start presentatie met geluid</button>
               <p className="text-mist" style={{ fontSize: u(1.6) }}>Je hoort daarna een kort signaal. Zo niet, zet dan het geluid van de tv aan.</p>
             </div>
-          ) : <Scene s={view} secs={secs} now={now} film={film} />}
+          ) : <Fotos.Provider value={fotos}><Scene s={view} secs={secs} now={now} film={film} /></Fotos.Provider>}
       </div>
+      {on && view && <Feest key={`${view.phase}-${view.q?.id}`} s={view} now={now} />}
       {on && error && <p className="absolute bottom-0 left-0 bg-[#5a1f28]" style={{ padding: `${u(.6)} ${u(1.4)}`, fontSize: u(1.4) }}>Verbinding kwijt, we proberen het opnieuw</p>}
       {on && view?.pausedLeft != null && <div className="absolute inset-0 flex items-center justify-center bg-diep/85"><p className={head} style={{ fontSize: u(14) }}>Pauze</p></div>}
     </main>
   );
+}
+
+/** De foto van een speler; zolang die er niet is, de eerste letters van zijn naam. */
+const Fotos = createContext<Map<string, string>>(new Map());
+function Gezicht({ name, size, vierkant }: { name: string; size: number; vierkant?: boolean }) {
+  const src = useContext(Fotos).get(name), vorm = `shrink-0 ${vierkant ? '' : 'rounded-full'}`, maat = { width: u(size), height: u(size) };
+  if (src) return <img src={src} alt="" className={`${vorm} object-cover`} style={maat} />;
+  const kleur = [...name].reduce((a, c) => (a * 37 + c.charCodeAt(0)) % 360, 11);
+  return <span aria-hidden className={`${vorm} inline-flex items-center justify-center font-display font-extrabold leading-none text-white no-underline`} style={{ ...maat, fontSize: u(size * .46), background: `linear-gradient(150deg, hsl(${kleur} 42% 46%), hsl(${kleur} 48% 28%))` }}>{name.slice(0, 2)}</span>;
+}
+
+/** Confetti bij een goed antwoord, en vuurwerk voor de winnaar. */
+function Feest({ s, now }: { s: State; now: () => number }) {
+  const finale = s.phase === 'finale' && s.step >= 3, q = s.q;
+  const raak = s.phase === 'onthulling' && q && !q.void && ['keuze', 'dubbel', 'getal', 'duur', 'stop'].includes(q.kind) && q.winners?.some((w) => w.points > 0);
+  const tijd = useAfter(raak ? s.phaseAt + revealDelay(s) - 500 : null, now), nu = (raak && tijd) || finale;
+  const doek = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = doek.current?.getContext('2d');
+    if (!nu || !c || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const W = 1280, H = 720, kleuren = ['#e0b354', '#f4f1e8', '#4f9bff', '#c8323c', '#2f9d62'], r = Math.random;
+    type Deel = { x: number; y: number; vx: number; vy: number; leeft: number; duur: number; kleur: string; vuur: boolean; d: number };
+    let delen: Deel[] = [], raf = 0, vorige = performance.now(), knal = 0;
+    const begin = vorige;
+    const confetti = (n: number) => { for (let i = 0; i < n; i++) { const links = i % 2; delen.push({ x: links ? -10 : W + 10, y: H * .75, vx: (links ? 1 : -1) * (160 + r() * 620), vy: -(380 + r() * 560), leeft: 0, duur: 3.6, kleur: kleuren[i % 5], vuur: false, d: r() * 6 }); } };
+    const vuurpijl = () => { const x = W * (.12 + r() * .76), y = H * (.12 + r() * .3), kleur = kleuren[Math.floor(r() * 5)]; for (let i = 0; i < 70; i++) { const h = r() * 6.3, v = 90 + r() * 230; delen.push({ x, y, vx: Math.cos(h) * v, vy: Math.sin(h) * v, leeft: 0, duur: 1.1 + r() * .7, kleur, vuur: true, d: 0 }); } };
+    confetti(finale ? 220 : 130);
+    const teken = (t: number) => {
+      const dt = Math.min(.05, (t - vorige) / 1000); vorige = t;
+      if (finale && t - begin < 25000 && t > knal) { vuurpijl(); knal = t + 350 + r() * 650; }
+      c.clearRect(0, 0, W, H);
+      for (const p of delen) {
+        p.leeft += dt; p.vy += (p.vuur ? 120 : 620) * dt; const rem = p.vuur ? .97 : .985; p.vx *= rem; p.vy *= rem; p.x += p.vx * dt; p.y += p.vy * dt;
+        c.globalAlpha = Math.max(0, Math.min(1, (p.duur - p.leeft) * 1.6)); c.fillStyle = p.kleur;
+        if (p.vuur) c.fillRect(p.x - 2, p.y - 2, 4, 4); else { c.save(); c.translate(p.x, p.y); c.rotate(p.d + p.leeft * 5); c.scale(1, Math.cos(p.d + p.leeft * 9)); c.fillRect(-6, -4, 12, 8); c.restore(); }
+      }
+      delen = delen.filter((p) => p.leeft < p.duur && p.y < H + 30);
+      if (delen.length || (finale && t - begin < 25000)) raf = requestAnimationFrame(teken); else c.clearRect(0, 0, W, H);
+    };
+    raf = requestAnimationFrame(teken);
+    return () => cancelAnimationFrame(raf);
+  }, [nu, finale]);
+  return <canvas ref={doek} width={1280} height={720} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover" />;
 }
 
 /** Haalt het filmpje al tijdens de aankondiging binnen, zodat het zonder haperen start. */
@@ -107,8 +152,9 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
     if (s.phase === 'gesloten') speel(joined > 0 && n >= joined ? 'compleet' : 'dicht');
     if (s.phase === 'finale') speel(s.step >= 3 ? 'winst' : 'deelt', s.step >= 3 ? 0 : trede(s.step));
     if (s.phase === 'onthulling') {
-      if (s.q?.kind === 'dossier') for (let i = 1; i < s.people.length; i++) over(s.phaseAt - now() + i * STRIKE_MS, 'streep');
-      else if (s.q?.kind !== 'tongbreker') speel('roffel');
+      const start = s.phaseAt + (s.q?.filmNaMs ?? 0) - now(), weg = afvallers(s.q);
+      if (s.q?.kind === 'dossier') for (let i = 1; i < s.people.length; i++) over(start + i * STRIKE_MS, 'streep');
+      else if (s.q?.kind !== 'tongbreker') { for (let i = 1; i <= weg; i++) over(start + i * AFVAL_MS, 'streep'); over(start + weg * AFVAL_MS, 'roffel'); }
       over(s.phaseAt + revealDelay(s) - now() - 500, 'goed');
     }
     if (s.phase === 'stand' && s.standings) {
@@ -136,7 +182,13 @@ function Scene(p: P) {
   if (s.q!.kind === 'tongbreker' && s.phase !== 'vraag') return <><Bar s={s} />{s.phase === 'open' ? <Turn s={s} /> : <TurnResult s={s} />}</>;
   if (s.q!.kind === 'stop' && s.phase === 'open') return <><Bar s={s} /><Stop s={s} now={p.now} /></>;
   if ((s.q!.kind === 'stop' || s.q!.kind === 'meerderheid') && s.phase === 'gesloten') return <><Bar s={s} /><h1 className={`slag ${head} m-auto`} style={{ fontSize: u(8) }}>{s.q!.kind === 'stop' ? 'Alle tijden zijn binnen' : 'De stemmen zijn binnen'}</h1></>;
-  return <Ask key={s.q!.id} {...p} />;
+  return s.phase === 'onthulling' && s.q!.filmNa ? <Vervolg key={s.q!.id} {...p} /> : <Ask key={s.q!.id} {...p} />;
+}
+
+/** Eerst het vervolg van het filmpje, en dan pas het antwoord. */
+function Vervolg(p: P) {
+  const { s, now } = p, klaar = useAfter(s.phaseAt + (s.q!.filmNaMs ?? 0), now);
+  return klaar ? <Ask {...p} /> : <Film s={s} src={p.film} />;
 }
 
 function Ronde({ s }: { s: State }) {
@@ -175,7 +227,7 @@ function Lobby({ s }: { s: State }) {
         </div>
       </div>
       <div className="flex flex-wrap justify-center" style={{ gap: u(1), fontSize: u(2) }}>
-        {s.people.map((p) => <span key={p.id + p.joined} className={`rounded-full font-medium ${p.joined ? 'slag bg-goud text-inkt' : 'border border-rand text-mist'}`} style={{ padding: `${u(.4)} ${u(1.7)}` }}>{p.name}</span>)}
+        {s.people.map((p) => <span key={p.id + p.joined} className={`flex items-center rounded-full font-medium ${p.joined ? 'slag bg-goud text-inkt' : 'border border-rand text-mist'}`} style={{ padding: `${u(.4)} ${u(1.7)} ${u(.4)} ${u(.4)}`, gap: u(.8) }}><Gezicht name={p.name} size={3.2} />{p.name}</span>)}
       </div>
       <p className="text-center text-mist" style={{ fontSize: u(1.7), marginTop: u(1.2) }}>{joined === s.people.length ? 'Iedereen is er. We kunnen beginnen!' : `${joined} van ${s.people.length} binnen`}</p>
     </>
@@ -224,16 +276,27 @@ function Announce({ s }: { s: State }) {
 
 function Folder({ s }: { s: State }) {
   return (
-    <div className="m-auto" style={{ width: u(60), position: 'relative', paddingTop: u(3.6) }}>
-      <div className="absolute left-0 top-0 rounded-t-xl bg-[#33446b]" style={{ width: u(21), height: u(5) }} />
-      <div className="op relative flex items-center justify-between rounded-xl rounded-tl-none bg-gradient-to-b from-[#2b3a5c] to-[#1a2543]" style={{ height: u(34), padding: `0 ${u(5)}`, boxShadow: `0 ${u(2)} ${u(5)} #03060c` }}>
-        <div>
-          <p className="text-mist" style={{ fontSize: u(2.6) }}>Dossier</p>
-          <p className={head} style={{ fontSize: u(17) }}>{String(s.q!.nr).padStart(2, '0')}</p>
-          <p className="text-mist" style={{ fontSize: u(2.4) }}>Eén van jullie. Maar wie?</p>
-        </div>
-        <svg aria-hidden viewBox="-4 0 128 130" className="slag" style={{ width: u(18), animationDelay: '.4s' }}><path d="M60 4l10 9 13-4 6 12 14 1 1 14 12 6-4 13 9 10-9 10 4 13-12 6-1 14-14 1-6 12-13-4-10 9-10-9-13 4-6-12-14-1-1-14-12-6 4-13-9-10 9-10-4-13 12-6 1-14 14-1 6-12 13 4z" fill="#b98a2e" /><circle cx="60" cy="65" r="38" fill="#d9a945" /><circle cx="60" cy="65" r="32" fill="none" stroke="#8a6420" strokeWidth="2" /><path d="M60 45a11 11 0 0 1 6 20l4 18H50l4-18a11 11 0 0 1 6-20z" fill="#6d4d14" /></svg>
+    <div className="m-auto" style={{ width: u(62), position: 'relative', paddingTop: u(3.8) }}>
+      <div className="absolute left-0 top-0 rounded-t-xl bg-[#b8935a] font-typed text-[#3b2a12]" style={{ width: u(24), height: u(5), padding: `${u(.7)} ${u(1.8)}`, fontSize: u(2) }}>Zaak {String(s.q!.nr).padStart(2, '0')} van {String(s.q!.total).padStart(2, '0')}</div>
+      <div className="op relative rounded-xl rounded-tl-none font-typed text-[#3b2a12]" style={{ height: u(35), padding: `${u(4)} ${u(5)}`, background: 'linear-gradient(160deg, #d9b67c, #b98f52)', boxShadow: `0 ${u(2)} ${u(5)} #03060c` }}>
+        <p style={{ fontSize: u(2.4) }}>Het Geheime Dossier</p>
+        <p className="font-display font-extrabold leading-none" style={{ fontSize: u(15), marginTop: u(1.2) }}>{String(s.q!.nr).padStart(2, '0')}</p>
+        <p style={{ fontSize: u(2.4), marginTop: u(1.6) }}>Verdachte: één van jullie.<br />Maar wie?</p>
+        <Stempel size={6.4} style={{ position: 'absolute', right: u(4), top: u(12) }}>Geheim</Stempel>
       </div>
+    </div>
+  );
+}
+
+const Stempel = ({ children, size, style }: { children: string; size: number; style?: React.CSSProperties }) => <p className="stempel font-display font-extrabold uppercase leading-none" style={{ fontSize: u(size), padding: `${u(size * .16)} ${u(size * .28)} ${u(size * .22)}`, borderWidth: u(size * .09), ...style }}>{children}</p>;
+
+/** Een foto op het prikbord van de recherche. */
+function Polaroid({ name, size, weg, dader }: { name: string; size: number; weg?: boolean; dader?: boolean }) {
+  return (
+    <div className={`relative bg-[#f6f1e4] text-center text-inkt transition-all duration-300 ${weg ? 'opacity-35 grayscale' : ''} ${dader ? 'z-10 scale-110' : ''}`} style={{ padding: `${u(size * .06)} ${u(size * .06)} ${u(size * .04)}`, boxShadow: dader ? `0 0 0 ${u(.45)} var(--color-goud), 0 ${u(1)} ${u(3)} #000` : `0 ${u(.6)} ${u(1.6)} #000a` }}>
+      <Gezicht name={name} size={size} vierkant />
+      <p className="font-typed font-bold leading-tight" style={{ fontSize: u(size * .17), marginTop: u(size * .03) }}>{name}</p>
+      {weg && <svg aria-hidden viewBox="0 0 10 10" className="absolute inset-0 h-full w-full"><path d="M1 1 9 9M9 1 1 9" stroke="#c8202c" strokeWidth=".9" strokeLinecap="round" /></svg>}
     </div>
   );
 }
@@ -242,7 +305,7 @@ function Ask({ s, secs, now }: P) {
   const q = s.q!, dossier = q.kind === 'dossier';
   const shown = useAfter(s.phase === 'onthulling' ? s.phaseAt + revealDelay(s) - 500 : null, now) && s.phase === 'onthulling';
   if (dossier && s.phase === 'onthulling') return <><Bar s={s} />{shown ? <Author s={s} /> : <Strike s={s} now={now} />}</>;
-  if (isFoto(q.image) && !dossier) return <FotoVraag s={s} secs={secs} shown={shown} />;
+  if (isFoto(q.image) && !dossier) return <FotoVraag s={s} secs={secs} shown={shown} now={now} />;
   if (dossier && s.phase === 'gesloten') return <><Bar s={s} /><Accused tally={(q.tally ?? []) as Named[]} /></>;
   // Met een foto erbij: beeld links, vraag en antwoorden rechts, zodat alles op één scherm past.
   const side = !!q.image && (q.kind === 'keuze' || q.kind === 'dubbel');
@@ -256,11 +319,11 @@ function Ask({ s, secs, now }: P) {
         <div className="flex min-h-0 items-center" style={{ gap: u(3) }}>
           {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(44) }} />}
           {dossier && !q.image
-            ? <p className="flex-1 rounded bg-papier font-typed leading-snug text-inkt" style={{ fontSize: u((q.prompt?.length ?? 0) > 260 ? 2.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}>“{q.prompt}”</p>
-            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
+            ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 260 ? 2.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>Verklaring {String(q.nr).padStart(2, '0')}, afgelegd door: onbekend</p>“{q.prompt}”<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
+            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : q.kind === 'meerderheid' && shown ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
-        {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} />}
-        {q.kind === 'dubbel' && s.phase !== 'vraag' && <Double s={s} shown={shown} />}
+        {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} now={now} />}
+        {q.kind === 'dubbel' && s.phase !== 'vraag' && <Double s={s} shown={shown} now={now} />}
         {q.kind === 'meerderheid' && shown && <Chosen s={s} />}
         {(q.kind === 'getal' || q.kind === 'duur' || (q.kind === 'stop' && shown)) && (s.phase === 'gesloten' || s.phase === 'onthulling') && <Guesses s={s} shown={shown} />}
         {s.phase === 'vraag' && !dossier && <Jokers names={q.jokers} />}
@@ -299,7 +362,7 @@ function Foto({ src, stand, ratio, setRatio }: { src: string; stand: 'groot' | '
   );
 }
 
-function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: boolean }) {
+function FotoVraag({ s, secs, shown, now }: { s: State; secs: number | null; shown: boolean; now: () => number }) {
   const q = s.q!, schatting = q.kind === 'getal' || q.kind === 'duur' || q.kind === 'stop', antwoorden = s.phase !== 'vraag', dicht = s.phase === 'gesloten' || s.phase === 'onthulling';
   const [ratio, setRatio] = useState(0), heel = ratio > 0 && ratio < 1.4 && q.kind === 'keuze';
   const stand = heel ? 'heel' : !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
@@ -311,8 +374,8 @@ function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: b
       <div className={`relative flex min-h-0 flex-1 flex-col ${stand === 'zij' || stand === 'ver' || heel ? 'justify-center' : 'justify-end'}`} style={{ gap: u(1.6), marginLeft: stand === 'zij' ? u(33) : 0, maxWidth: heel ? u(38) : undefined }}>
         {stand === 'groot' && <BarTekst s={s} />}
         <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(heel ? (antwoorden ? 2.1 : 2.8) : stand === 'groot' ? (lang ? 3.4 : 4.2) : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
-        {antwoorden && q.kind === 'keuze' && <Options s={s} shown={shown} breed />}
-        {antwoorden && q.kind === 'dubbel' && <Double s={s} shown={shown} />}
+        {antwoorden && q.kind === 'keuze' && <Options s={s} shown={shown} now={now} breed />}
+        {antwoorden && q.kind === 'dubbel' && <Double s={s} shown={shown} now={now} />}
         {q.kind === 'meerderheid' && shown && <Chosen s={s} />}
         {schatting && dicht && <Guesses s={s} shown={shown} />}
         {s.phase === 'vraag' && <Jokers names={q.jokers} />}
@@ -323,15 +386,24 @@ function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: b
   );
 }
 
-function Options({ s, shown, breed }: { s: State; shown: boolean; breed?: boolean }) {
+/** Welke foute antwoorden al weg zijn: de minst gekozen eerst, tot er nog twee over zijn. */
+function useAfval(s: State, now: () => number) {
+  const [, tik] = useState(0), q = s.q!, bezig = s.phase === 'onthulling' && !q.void;
+  useEffect(() => { if (!bezig) return; const t = setInterval(() => tik((n) => n + 1), 100); return () => clearInterval(t); }, [bezig]);
+  const n = bezig ? Math.min(afvallers(q), Math.floor((now() - s.phaseAt - (q.filmNaMs ?? 0)) / AFVAL_MS)) : 0;
+  return (goed: number | null | undefined, tally?: number[]) => new Set(goed == null || n <= 0 ? [] : (tally ?? q.options!.map(() => 0)).map((t, i) => [t, i]).filter(([, i]) => i !== goed).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(([, i]) => i));
+}
+
+function Options({ s, shown, breed, now }: { s: State; shown: boolean; breed?: boolean; now: () => number }) {
+  const weg = useAfval(s, now)(s.q!.answer?.choice, s.q!.tally as number[] | undefined);
   const q = s.q!, tally = q.tally as number[] | undefined, smal = q.image && !breed;
   return (
     <div className={`grid ${smal ? 'grid-cols-1' : 'grid-cols-2'}`} style={{ gap: u(q.image ? 1 : 1.4) }}>
       {q.options!.map((o, i) => {
         const right = shown && q.answer?.choice === i;
         return (
-          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'scale-[1.03] border-goud bg-goud text-inkt' : shown ? 'border-rand/40 bg-vlak/40 text-mist/50' : breed ? 'border-rand bg-vlak/85' : 'border-rand bg-vlak'}`}
-            style={{ minHeight: u(q.image ? 5.6 : 7.6), padding: `${u(q.image ? .4 : 1)} ${u(2)}`, gap: u(1.6), fontSize: u(o.length > 28 || breed ? 2.4 : 2.9), animationDelay: `${i * .12}s` }}>
+          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'gloed scale-[1.03] border-goud bg-goud text-inkt' : shown || weg.has(i) ? 'border-rand/40 bg-vlak/40 text-mist/50' : breed ? 'border-rand bg-vlak/85' : 'border-rand bg-vlak'}`}
+            style={{ minHeight: u(q.image ? 5.6 : 7.6), padding: `${u(q.image ? .4 : 1)} ${u(2)}`, gap: u(1.6), fontSize: u(o.length > 28 || breed ? 2.4 : 2.9), animationDelay: right ? undefined : `${i * .12}s`, transform: !shown && weg.has(i) ? `translateY(${u(.6)}) rotate(${i % 2 ? 1.2 : -1.2}deg) scale(.95)` : undefined }}>
             <span className={`font-display font-extrabold ${right ? '' : 'text-goud'}`} style={{ fontSize: u(3.6) }}>{'ABCDEF'[i]}</span>
             <span className="flex-1 font-medium leading-tight">{o}</span>
             {tally && <span className="font-display font-extrabold" style={{ fontSize: u(3.6) }}>{tally[i]}</span>}
@@ -342,15 +414,15 @@ function Options({ s, shown, breed }: { s: State; shown: boolean; breed?: boolea
   );
 }
 
-function Double({ s, shown }: { s: State; shown: boolean }) {
-  const q = s.q!;
-  const col = (head: string, options: string[], tally: number[] | undefined, good?: number | null) => (
+function Double({ s, shown, now }: { s: State; shown: boolean; now: () => number }) {
+  const q = s.q!, afval = useAfval(s, now);
+  const col = (head: string, options: string[], tally: number[] | undefined, good?: number | null, weg = afval(good, tally)) => (
     <div className="flex flex-col" style={{ gap: u(q.image ? .6 : .9) }}>
       <h2 className="font-display font-bold text-goud" style={{ fontSize: u(q.image ? (head.length > 34 ? 1.75 : 2) : 2.6) }}>{head}</h2>
       {options.map((o, i) => {
         const right = shown && good === i;
         return (
-          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'border-goud bg-goud text-inkt' : shown ? 'border-rand/40 bg-vlak/40 text-mist/50' : 'border-rand bg-vlak'}`}
+          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'gloed border-goud bg-goud text-inkt' : shown || weg.has(i) ? 'border-rand/40 bg-vlak/40 text-mist/50' : 'border-rand bg-vlak'}`}
             style={{ minHeight: u(q.image ? 4.8 : 5.2), padding: `${u(.4)} ${u(q.image ? 1.2 : 1.8)}`, fontSize: u(q.image ? (o.length > 18 ? 1.6 : 2) : o.length > 30 ? 1.9 : 2.4), animationDelay: `${i * .1}s` }}>
             <span className="flex-1 font-medium leading-tight">{o}</span>
             {tally && <span className="font-display font-extrabold" style={{ fontSize: u(3) }}>{tally[i]}</span>}
@@ -378,10 +450,11 @@ function Chosen({ s }: { s: State }) {
   if (!top.length) return <p style={{ fontSize: u(3) }}>Niemand heeft gestemd.</p>;
   return (
     <div className="flex flex-col items-center text-center">
-      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(top.length > 3 ? 6 : top.length > 1 ? 9 : 15) }}>{top.join(top.length > 2 ? ', ' : ' en ')}</h1>
-      <p className="op" style={{ fontSize: u(3), marginTop: u(1), animationDelay: '.4s' }}>{n} {n === 1 ? 'stem' : 'stemmen'}{top.length > 1 ? ' elk' : ''}{s.drank ? `, dus ${top.length > 1 ? 'zij drinken' : 'drinken'}!` : ''}</p>
-      {rest.length > 0 && <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(1.6), animationDelay: '.7s' }}>{rest.map((t) => `${t.name} ${t.n}`).join(', ')}</p>}
-      <p className="op" style={{ fontSize: u(2.3), marginTop: u(1.6), animationDelay: '.9s' }}>{q.void ? 'Deze vraag telt niet mee.' : <><span className="text-mist">{q.points} punten voor: </span>{right.join(', ')}</>}</p>
+      {top.length < 5 && <div className="slag flex" style={{ gap: u(2), marginBottom: u(.8) }}>{top.map((x) => <Gezicht key={x} name={x} size={top.length > 2 ? 7.5 : 10} />)}</div>}
+      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(top.length > 3 ? 4.6 : top.length > 1 ? 5.4 : 6.5) }}>{top.join(top.length > 2 ? ', ' : ' en ')}</h1>
+      <p className="op" style={{ fontSize: u(2.6), marginTop: u(.6), animationDelay: '.4s' }}>{n} {n === 1 ? 'stem' : 'stemmen'}{top.length > 1 ? ' elk' : ''}{s.drank ? `, dus ${top.length > 1 ? 'zij drinken' : 'drinken'}!` : ''}</p>
+      {rest.length > 0 && <p className="op text-mist" style={{ fontSize: u(2), marginTop: u(.8), animationDelay: '.7s' }}>{rest.map((t) => `${t.name} ${t.n}`).join(', ')}</p>}
+      <p className="op" style={{ fontSize: u(2.1), marginTop: u(.8), animationDelay: '.9s' }}>{q.void ? 'Deze vraag telt niet mee.' : <><span className="text-mist">{q.points} punten voor: </span>{right.join(', ')}</>}</p>
     </div>
   );
 }
@@ -395,11 +468,12 @@ function Turn({ s }: { s: State }) {
       <div className="flex flex-1 flex-col items-center justify-center" style={{ gap: u(2.4) }}>
         <Twister text={q.prompt!} size={4.2} />
         {q.beurt ? (
-          <div key={q.beurt} className="slag text-center">
+          <div key={q.beurt} className="slag flex items-center" style={{ gap: u(3) }}>
+            <Gezicht name={q.beurt} size={16} /><div>
             <h1 className={`${head} text-goud`} style={{ fontSize: u(13) }}>{q.beurt}</h1>
             <p style={{ fontSize: u(3), marginTop: u(.8) }}>{q.poging === 3 ? 'Laatste poging' : `Poging ${q.poging} van 3`}</p>
             {q.category && <p className="text-mist" style={{ fontSize: u(2.2), marginTop: u(.4) }}>{q.category}</p>}
-          </div>
+            </div></div>
         ) : <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(8) }}>Iedereen is geweest</h1>}
       </div>
       <div className="flex flex-wrap items-center justify-center" style={{ gap: u(.8), fontSize: u(1.8), minHeight: u(4) }}>
@@ -431,8 +505,8 @@ function TurnResult({ s }: { s: State }) {
 function Who({ s, links }: { s: State; links?: boolean }) {
   const done = new Set(s.q!.answered ?? []);
   return (
-    <div className={`flex flex-wrap items-center ${links ? '' : 'justify-center'}`} style={{ gap: u(.8), fontSize: u(1.8), minHeight: u(4), maxWidth: links ? u(72) : undefined }}>
-      {s.people.filter((p) => p.joined).map((p) => <span key={p.id} className={`rounded-full border transition-colors ${done.has(p.id) ? 'border-licht bg-blauw text-white' : 'border-rand text-mist'}`} style={{ padding: `${u(.3)} ${u(1.3)}` }}>{p.name}</span>)}
+    <div className={`flex flex-wrap items-center ${links ? '' : 'justify-center'}`} style={{ gap: u(.6), fontSize: u(s.people.length > 10 && !links ? 1.65 : 1.8), minHeight: u(4), maxWidth: links ? u(72) : undefined }}>
+      {s.people.filter((p) => p.joined).map((p) => <span key={p.id} className={`rounded-full border transition-colors ${done.has(p.id) ? 'border-licht bg-blauw text-white' : 'border-rand text-mist'}`} style={{ padding: `${u(.3)} ${u(s.people.length > 10 ? 1 : 1.3)}` }}>{p.name}</span>)}
     </div>
   );
 }
@@ -469,11 +543,11 @@ function Accused({ tally }: { tally: Named[] }) {
   return (
     <div className="flex flex-1 flex-col justify-center" style={{ gap: u(2.4) }}>
       <h1 className={`slag ${head}`} style={{ fontSize: u(6.5) }}>Wie zit hier te bluffen?</h1>
-      <div className="flex flex-col" style={{ gap: u(.9) }}>
+      <div className="flex flex-col" style={{ gap: u(tally.length > 8 ? .2 : .9) }}>
         {tally.length === 0 && <p className="text-mist">Niemand heeft gestemd.</p>}
         {tally.map((t, i) => (
           <div key={t.name} className="op flex items-center" style={{ gap: u(2), fontSize: u(2.5), animationDelay: `${.3 + i * .12}s` }}>
-            <span style={{ width: u(13) }}>{t.name}</span><span className="rounded-sm bg-licht" style={{ height: u(2.7), width: u((t.n / max) * 52) }} /><b>{t.n}</b>
+            <Gezicht name={t.name} size={3.3} /><span style={{ width: u(11) }}>{t.name}</span><span className="rounded-sm bg-rood" style={{ height: u(2.7), width: u((t.n / max) * 52) }} /><b>{t.n}</b>
           </div>
         ))}
       </div>
@@ -492,8 +566,8 @@ function Strike({ s, now }: { s: State; now: () => number }) {
   const gone = new Set(order.slice(0, Math.max(0, Math.floor((now() - s.phaseAt) / STRIKE_MS))));
   const last = gone.size === order.length;
   return (
-    <div className={`grid flex-1 content-center ${s.people.length > 9 ? 'grid-cols-5' : 'grid-cols-3'}`} style={{ gap: u(1.6) }}>
-      {s.people.map((p) => <div key={p.id} className={`rounded-lg text-center font-display font-bold transition-all duration-300 ${gone.has(p.name) ? 'scale-95 bg-[#101829] text-[#5d6980] line-through' : last ? 'scale-105 bg-goud text-inkt' : 'bg-[#2b3a5c]'}`} style={{ padding: `${u(s.people.length > 9 ? 3 : 2)} 0`, fontSize: u(s.people.length > 9 ? 3.6 : 4) }}>{p.name}</div>)}
+    <div className="flex flex-1 flex-wrap content-center items-center justify-center" style={{ gap: `${u(2)} ${u(2.4)}` }}>
+      {s.people.map((p, i) => <div key={p.id} style={{ rotate: `${((i * 7) % 5) - 2}deg` }}><Polaroid name={p.name} size={s.people.length > 9 ? 11.4 : 13} weg={gone.has(p.name)} dader={last && !gone.has(p.name)} /></div>)}
     </div>
   );
 }
@@ -502,11 +576,17 @@ function Author({ s }: { s: State }) {
   const q = s.q!, w = q.winners ?? [], name = q.answer!.author!;
   const bluff = w.find((x) => x.name === name)?.points ?? 0, right = w.filter((x) => x.name !== name).map((x) => x.name);
   return (
-    <div className="flex flex-1 flex-col items-center justify-center text-center">
+    <div className="flex flex-1 items-center justify-center" style={{ gap: u(6) }}>
+      <div className="slag relative" style={{ rotate: '-4deg' }}>
+        {q.image ? <img src={q.image} alt="" className="border-[#f6f1e4] object-cover" style={{ height: u(34), width: u(28), borderWidth: u(1) }} /> : <Polaroid name={name} size={27} />}
+        <Stempel size={4.2} style={{ position: 'absolute', right: u(-7), top: u(1), background: '#f6f1e4' }}>Ontmaskerd</Stempel>
+      </div>
+      <div style={{ maxWidth: u(46) }}>
       <p className="op text-mist" style={{ fontSize: u(3) }}>{q.image ? 'Dit is' : 'Het dossier is van'}</p>
-      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(20) }}>{name}</h1>
+      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(name.length > 6 ? 12 : 14) }}>{name}</h1>
       <p className="op" style={{ fontSize: u(2.5), marginTop: u(2), animationDelay: '.5s' }}>{q.void ? 'Deze vraag telt niet mee.' : right.length ? `Goed geraden door ${right.join(', ')}` : 'Niemand had het door'}</p>
       {!q.void && bluff > 0 && <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(.6), animationDelay: '.8s' }}>{name} krijgt {bluff} punten voor het misleiden van de rest</p>}
+      </div>
     </div>
   );
 }
@@ -544,6 +624,7 @@ function Standings({ s }: { s: State }) {
                       <span className="text-center font-semibold" style={{ width: u(4), fontSize: u(1.8) }} aria-label={up ? `${Math.abs(up)} ${up > 0 ? 'omhoog' : 'omlaag'}` : undefined}>{up ? `${up > 0 ? '▲' : '▼'} ${Math.abs(up)}` : ''}</span>
                       <span className="relative flex h-full flex-1 items-center overflow-hidden rounded-md bg-diep/45" style={{ padding: `0 ${u(1.4)}` }}>
                         <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${Math.max(0, (r.total! / max) * 100)}%` }} />
+                        {r.name && <span className="relative flex" style={{ marginRight: u(1.1) }}><Gezicht name={r.name} size={h - .7} /></span>}
                         <span className="relative flex-1 font-semibold">{r.name}</span>
                         <span className="relative text-right tabular-nums" style={{ width: u(9), fontSize: u(1.9) }}>{r.round! < 0 ? '−' : '+'}{punten(Math.abs(r.round!))}</span>
                         <span className="relative text-right font-display font-bold tabular-nums" style={{ width: u(9), fontSize: u(2.8) }}>{punten(r.total!)}</span>
@@ -568,7 +649,7 @@ function Standings({ s }: { s: State }) {
 
 function Podium({ s }: { s: State }) {
   const rows = s.standings!, by = (n: number) => rows[n - 1], rest = rows.slice(3);
-  const blocks: [number, number, string][] = [[2, 15, '#aab4c6'], [1, 21, '#e0b354'], [3, 12, '#b57a4a']];
+  const blocks: [number, number, string][] = [[2, 12, '#aab4c6'], [1, 16.5, '#e0b354'], [3, 9, '#b57a4a']];
   return (
     <>
       <h1 key={s.step >= 3 ? 'w' : 't'} className={`slag ${head} text-center`} style={{ fontSize: u(5.6) }}>{s.step >= 3 && by(1)?.name ? `${by(1).name} wint de Kerstquiz!` : 'Het eindklassement'}</h1>
@@ -576,13 +657,13 @@ function Podium({ s }: { s: State }) {
         <div className="flex flex-1 items-end justify-center" style={{ gap: u(1.4) }}>
           {blocks.filter(([n]) => by(n)).map(([n, h, c]) => (
             <div key={n} className="flex flex-col items-center" style={{ width: u(17) }}>
-              {by(n).name && <div key={by(n).name} className="slag text-center"><p className={head} style={{ fontSize: u(n === 1 ? 5.4 : 4) }}>{by(n).name}</p><p className="font-semibold" style={{ fontSize: u(2.2), marginBottom: u(1) }}>{punten(by(n).total!)}</p></div>}
-              <div className="flex w-full justify-center rounded-t-lg font-display font-extrabold leading-none text-inkt" style={{ height: u(h), background: `linear-gradient(${c}, ${c}99)`, fontSize: u(8), paddingTop: u(1.8) }}>{by(n).name ? by(n).rank : '?'}</div>
+              {by(n).name && <div key={by(n).name} className="slag flex flex-col items-center text-center"><span className={`rounded-full ${n === 1 ? 'winnaar' : ''}`} style={{ padding: u(.5), background: c, marginBottom: u(.8) }}><Gezicht name={by(n).name!} size={n === 1 ? 13 : 9} /></span><p className={head} style={{ fontSize: u(n === 1 ? 4.6 : 3.6) }}>{by(n).name}</p><p className="font-semibold" style={{ fontSize: u(2.2), marginBottom: u(1) }}>{punten(by(n).total!)}</p></div>}
+              <div className="flex w-full justify-center rounded-t-lg font-display font-extrabold leading-none text-inkt" style={{ height: u(h), background: `linear-gradient(${c}, ${c}99)`, fontSize: u(6.5), paddingTop: u(1.3) }}>{by(n).name ? by(n).rank : '?'}</div>
             </div>
           ))}
         </div>
         {rest.length > 0 && <div className="flex flex-col" style={{ width: u(27), gap: u(.7), fontSize: u(2.1), paddingBottom: u(1) }}>
-          {rest.map((r, i) => <div key={r.pos} className="op flex rounded-md bg-vlak/80" style={{ padding: `${u(.7)} ${u(1.4)}`, gap: u(1.2), animationDelay: `${(rest.length - 1 - i) * .4}s` }}><b className="text-goud" style={{ width: u(2) }}>{r.rank}</b><span className="flex-1">{r.name}</span><b>{punten(r.total!)}</b></div>)}
+          {rest.map((r, i) => <div key={r.pos} className="op flex items-center rounded-md bg-vlak/80" style={{ padding: `${u(rest.length > 7 ? .35 : .55)} ${u(1.4)}`, gap: u(1), animationDelay: `${(rest.length - 1 - i) * .4}s` }}><b className="text-goud" style={{ width: u(2.4) }}>{r.rank}</b>{r.name && <Gezicht name={r.name} size={2.8} />}<span className="flex-1">{r.name}</span><b>{punten(r.total!)}</b></div>)}
         </div>}
       </div>
     </>

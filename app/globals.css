@@ -41,7 +41,13 @@ button:disabled { cursor: default; }
 /* Televisie: --u is 1% van een 16:9-beeld, zodat alles op elk scherm even groot oogt. */
 .tv { --u: min(1vw, 1.7778vh); position: fixed; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% -10%, #213765, #101a31 55%, #080d18); font-size: calc(var(--u) * 2); }
 .tv-licht { position: absolute; left: 50%; top: -90vmax; width: 180vmax; height: 180vmax; margin-left: -90vmax; background: repeating-conic-gradient(#9fc3ff14 0 6deg, transparent 6deg 24deg); animation: draai 160s linear infinite; mask: radial-gradient(closest-side, #000, transparent 85%); }
-.tv-dossier { background: radial-gradient(90% 80% at 50% 40%, #1c2947, #0b111f 60%, #05080f); }
+.tv-dossier { background: radial-gradient(70% 75% at 50% 34%, #5b4526, #2a1f13 52%, #0c0906); }
+.tv-dossier .tv-licht { left: 0; top: 0; width: 100%; height: 100%; margin: 0; animation: none; mask: none; background: linear-gradient(100deg, #0005, transparent 20% 80%, #0005), repeating-linear-gradient(91deg, #0000 0 2.2vw, #0002 2.2vw 2.35vw); }
+.stempel { color: #b3202a; border: solid #b3202a; border-radius: .18em; letter-spacing: .06em; rotate: -11deg; opacity: .88; animation: stempel .45s .7s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+@keyframes stempel { from { opacity: 0; transform: scale(2.6); } }
+.gloed { animation: gloed 1.6s ease-in-out infinite alternate; }
+@keyframes gloed { from { box-shadow: 0 0 1vw #e0b35466; } to { box-shadow: 0 0 3.2vw #e0b354cc; } }
+.winnaar { animation: gloed 1s ease-in-out infinite alternate; }
 .tv-finale { background: radial-gradient(110% 90% at 50% 0%, #4a3a16, #141a2c 55%, #080b14); }
 .vlok { position: absolute; top: 0; border-radius: 50%; background: #fff; animation: val linear infinite; }
 
