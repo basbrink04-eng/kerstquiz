@@ -377,7 +377,7 @@ function Result({ s, now }: P) {
     <div className="slag my-auto flex flex-col gap-2 pb-16">
       <h1 className={`${title} text-5xl`}>{pts ? 'Goed gezwegen' : 'Ze wisten het al'}</h1>
       <p className={`font-display text-9xl font-extrabold leading-none ${pts > 0 ? 'text-goud' : 'text-mist'}`}>{pts > 0 ? '+' : ''}{punten(pts)}</p>
-      <p className="text-lg text-mist">Jij stuurde dit verhaal over {q.answer!.author} in, dus je stem telde niet mee. Je krijgt 10 punten voor iedere speler die fout zat.</p>
+      <p className="text-lg text-mist">Jij kende dit verhaal over {q.answer!.author} al, dus je stem telde niet mee. Je krijgt 10 punten voor iedere speler die fout zat.</p>
     </div>
   );
   const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : q.kind === 'tongbreker' ? (pts > 0 ? 'Gelukt!' : 'Mislukt') : pts > 0 ? (q.kind === 'dubbel' ? (keuzes(m.answer!)[1] === q.answer!.choice2 ? 'Allebei goed!' : 'Goed, zonder bonus') : q.kind === 'meerderheid' ? 'Met de meerderheid mee' : q.kind === 'stop' ? 'Goed getimed' : q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
