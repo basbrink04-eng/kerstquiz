@@ -175,11 +175,15 @@ function Welcome() {
   );
 }
 
-function Bar({ s, secs }: { s: State; secs?: number | null }) {
+function BarTekst({ s }: { s: State }) {
   const q = s.q!;
+  return <span className="font-display font-bold leading-tight text-goud" style={{ fontSize: u(2.8) }}>{s.round!.title}<span className="block font-sans font-normal text-mist" style={{ fontSize: u(1.9) }}>{q.isTiebreak ? 'Beslissingsvraag' : `${s.round!.style === 'dossier' ? 'Dossier' : 'Vraag'} ${q.nr} van ${q.total}, ${q.isWager ? 'eigen inzet' : `${q.points} punten${q.bonus ? ` plus ${q.bonus} bonus` : ''}`}`}</span></span>;
+}
+
+function Bar({ s, secs, leeg }: { s: State; secs?: number | null; leeg?: boolean }) {
   return (
     <div className="flex items-center justify-between" style={{ height: u(6) }}>
-      <span className="font-display font-bold leading-tight text-goud" style={{ fontSize: u(2.8) }}>{s.round!.title}<span className="block font-sans font-normal text-mist" style={{ fontSize: u(1.9) }}>{q.isTiebreak ? 'Beslissingsvraag' : `${s.round!.style === 'dossier' ? 'Dossier' : 'Vraag'} ${q.nr} van ${q.total}, ${q.isWager ? 'eigen inzet' : `${q.points} punten${q.bonus ? ` plus ${q.bonus} bonus` : ''}`}`}</span></span>
+      {leeg ? <span /> : <BarTekst s={s} />}
       {secs != null && <span className={`font-display font-extrabold leading-none tabular-nums ${secs <= 5 ? 'text-goud' : ''}`} style={{ fontSize: u(6.5), animation: secs <= 5 && secs > 0 ? 'puls 1s infinite' : undefined }}>{secs}</span>}
     </div>
   );
@@ -219,6 +223,7 @@ function Ask({ s, secs, now }: P) {
   const q = s.q!, dossier = q.kind === 'dossier';
   const shown = useAfter(s.phase === 'onthulling' ? s.phaseAt + revealDelay(s) - 500 : null, now) && s.phase === 'onthulling';
   if (dossier && s.phase === 'onthulling') return <><Bar s={s} />{shown ? <Author s={s} /> : <Strike s={s} now={now} />}</>;
+  if (isFoto(q.image) && !dossier) return <FotoVraag s={s} secs={secs} shown={shown} />;
   if (dossier && s.phase === 'gesloten') return <><Bar s={s} /><Accused tally={(q.tally ?? []) as Named[]} /></>;
   // Met een foto erbij: beeld links, vraag en antwoorden rechts, zodat alles op één scherm past.
   const side = !!q.image && (q.kind === 'keuze' || q.kind === 'dubbel');
@@ -248,15 +253,60 @@ function Ask({ s, secs, now }: P) {
   );
 }
 
-function Options({ s, shown }: { s: State; shown: boolean }) {
-  const q = s.q!, tally = q.tally as number[] | undefined;
+/** Een .jpg is een foto en vult het hele scherm; een .png is een figuur en blijft los naast de vraag staan. */
+const isFoto = (url?: string | null) => !!url && /\.jpe?g($|\?)/i.test(url);
+
+/** De foto over het hele scherm. `stand` bepaalt waar ruimte komt voor tekst; de foto schuift daar vloeiend naartoe. */
+function Foto({ src, stand }: { src: string; stand: 'groot' | 'onder' | 'zij' | 'ver' }) {
+  const [ratio, setRatio] = useState(0);
+  const donker = (on: boolean, background: string) => <div className="absolute inset-0 transition-opacity duration-1000" style={{ background, opacity: on ? 1 : 0 }} />;
   return (
-    <div className={`grid ${q.image ? 'grid-cols-1' : 'grid-cols-2'}`} style={{ gap: u(q.image ? 1 : 1.4) }}>
+    <div aria-hidden className="absolute inset-0 overflow-hidden">
+      {/* Een bredere foto dan het scherm: dezelfde foto, vaag, vult de strook erboven. */}
+      <img src={src} alt="" className="absolute inset-0 h-full w-full origin-top-right scale-150 object-cover transition-opacity duration-1000" style={{ filter: `blur(${u(1.6)})`, opacity: ratio > 16 / 9 && stand !== 'ver' ? .7 : 0 }} />
+      <img src={src} alt="" onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+        className={`absolute left-0 w-full transition-all duration-1000 ease-out ${ratio > 16 / 9 ? 'bottom-0' : 'top-0'}`}
+        style={{ maskImage: ratio > 16 / 9 ? 'linear-gradient(transparent, #000 5%)' : undefined, opacity: ratio ? (stand === 'ver' ? .3 : 1) : 0, transform: `translateX(${stand === 'zij' ? -31 : 0}%) scale(${ratio ? 1 : 1.08})` }} />
+      {donker(stand !== 'groot', 'linear-gradient(#080d18 0%, #080d18c8 9%, transparent 22%)')}
+      {donker(stand === 'groot', 'radial-gradient(115% 66% at 24% 110%, #080d18 30%, #080d18d0 58%, transparent), radial-gradient(16% 22% at 100% 0%, #080d18c0, transparent)')}
+      {donker(stand === 'onder', 'linear-gradient(transparent 34%, #080d18b8 52%, #080d18 78%)')}
+      {donker(stand === 'zij', 'linear-gradient(90deg, transparent 18%, #080d18d9 38%, #080d18 52%)')}
+    </div>
+  );
+}
+
+function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: boolean }) {
+  const q = s.q!, schatting = q.kind === 'getal' || q.kind === 'duur' || q.kind === 'stop', antwoorden = s.phase !== 'vraag', dicht = s.phase === 'gesloten' || s.phase === 'onthulling';
+  const stand = !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
+  const lang = (q.prompt?.length ?? 0) > 110;
+  return (
+    <>
+      <Foto src={q.image!} stand={stand} />
+      <div className="relative"><Bar s={s} secs={secs} leeg={stand === 'groot'} /></div>
+      <div className={`relative flex min-h-0 flex-1 flex-col ${stand === 'zij' || stand === 'ver' ? 'justify-center' : 'justify-end'}`} style={{ gap: u(1.6), marginLeft: stand === 'zij' ? u(33) : 0 }}>
+        {stand === 'groot' && <BarTekst s={s} />}
+        <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(stand === 'groot' ? (lang ? 3.4 : 4.2) : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
+        {antwoorden && q.kind === 'keuze' && <Options s={s} shown={shown} breed />}
+        {antwoorden && q.kind === 'dubbel' && <Double s={s} shown={shown} />}
+        {q.kind === 'meerderheid' && shown && <Chosen s={s} />}
+        {schatting && dicht && <Guesses s={s} shown={shown} />}
+        {s.phase === 'vraag' && <Jokers names={q.jokers} />}
+        {s.phase === 'open' && <Who s={s} links={stand === 'groot'} />}
+        {shown && (q.kind === 'keuze' || q.kind === 'dubbel') && (!q.isWager || q.void) && <Winners s={s} />}
+      </div>
+    </>
+  );
+}
+
+function Options({ s, shown, breed }: { s: State; shown: boolean; breed?: boolean }) {
+  const q = s.q!, tally = q.tally as number[] | undefined, smal = q.image && !breed;
+  return (
+    <div className={`grid ${smal ? 'grid-cols-1' : 'grid-cols-2'}`} style={{ gap: u(q.image ? 1 : 1.4) }}>
       {q.options!.map((o, i) => {
         const right = shown && q.answer?.choice === i;
         return (
-          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'scale-[1.03] border-goud bg-goud text-inkt' : shown ? 'border-rand/40 bg-vlak/40 text-mist/50' : 'border-rand bg-vlak'}`}
-            style={{ minHeight: u(q.image ? 5.6 : 7.6), padding: `${u(q.image ? .4 : 1)} ${u(2)}`, gap: u(1.6), fontSize: u(o.length > 28 ? 2.3 : 2.9), animationDelay: `${i * .12}s` }}>
+          <div key={i} className={`op flex items-center rounded-lg border transition-all duration-500 ${right ? 'scale-[1.03] border-goud bg-goud text-inkt' : shown ? 'border-rand/40 bg-vlak/40 text-mist/50' : breed ? 'border-rand bg-vlak/85' : 'border-rand bg-vlak'}`}
+            style={{ minHeight: u(q.image ? 5.6 : 7.6), padding: `${u(q.image ? .4 : 1)} ${u(2)}`, gap: u(1.6), fontSize: u(o.length > 28 || breed ? 2.4 : 2.9), animationDelay: `${i * .12}s` }}>
             <span className={`font-display font-extrabold ${right ? '' : 'text-goud'}`} style={{ fontSize: u(3.6) }}>{'ABCDEF'[i]}</span>
             <span className="flex-1 font-medium leading-tight">{o}</span>
             {tally && <span className="font-display font-extrabold" style={{ fontSize: u(3.6) }}>{tally[i]}</span>}
@@ -271,7 +321,7 @@ function Double({ s, shown }: { s: State; shown: boolean }) {
   const q = s.q!;
   const col = (head: string, options: string[], tally: number[] | undefined, good?: number | null) => (
     <div className="flex flex-col" style={{ gap: u(q.image ? .6 : .9) }}>
-      <h2 className="font-display font-bold text-goud" style={{ fontSize: u(q.image ? 2 : 2.6) }}>{head}</h2>
+      <h2 className="font-display font-bold text-goud" style={{ fontSize: u(q.image ? (head.length > 34 ? 1.75 : 2) : 2.6) }}>{head}</h2>
       {options.map((o, i) => {
         const right = shown && good === i;
         return (
@@ -353,10 +403,10 @@ function TurnResult({ s }: { s: State }) {
   );
 }
 
-function Who({ s }: { s: State }) {
+function Who({ s, links }: { s: State; links?: boolean }) {
   const done = new Set(s.q!.answered ?? []);
   return (
-    <div className="flex flex-wrap items-center justify-center" style={{ gap: u(.8), fontSize: u(1.8), minHeight: u(4) }}>
+    <div className={`flex flex-wrap items-center ${links ? '' : 'justify-center'}`} style={{ gap: u(.8), fontSize: u(1.8), minHeight: u(4), maxWidth: links ? u(72) : undefined }}>
       {s.people.filter((p) => p.joined).map((p) => <span key={p.id} className={`rounded-full border transition-colors ${done.has(p.id) ? 'border-licht bg-blauw text-white' : 'border-rand text-mist'}`} style={{ padding: `${u(.3)} ${u(1.3)}` }}>{p.name}</span>)}
     </div>
   );
