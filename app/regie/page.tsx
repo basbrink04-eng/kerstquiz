@@ -102,7 +102,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               {sol.options2 && <><p>{sol.prompt2}</p><ol className="flex flex-col gap-1">{sol.options2.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice2 ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice2 ? ' (goed)' : ''}</li>)}</ol></>}
               {sol.number != null && <p>{s.q!.kind === 'stop' ? 'Doel' : 'Antwoord'}: <b>{waarde(sol.number, s.q!.kind, s.q!.unit)}</b></p>}
               {sol.author && <p>{s.q!.image ? 'Op de foto' : 'Schrijver'}: <b>{sol.author}</b></p>}
-              {sol.verteller && <p>Ingestuurd door <b>{sol.verteller}</b>. Die stemt voor de schijn mee en krijgt nooit de 200 punten.</p>}
+              {sol.verteller && <p>Kent het antwoord al: <b>{sol.verteller}</b>. Die stemt voor de schijn mee en krijgt nooit de 200 punten.</p>}
               {sol.note && <p className="rounded-lg bg-[#fbeecb] px-3 py-2">{sol.note}</p>}
               {s.q!.jokers.length > 0 && <p>Joker ingezet door {s.q!.jokers.join(', ')}</p>}
             </section>
