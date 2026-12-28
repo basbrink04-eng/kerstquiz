@@ -16,7 +16,7 @@ export default function Page() {
   const clock = useSeconds(s, now), secs = s?.q?.kind === 'stop' ? null : clock; // bij de stopklok verraadt de tv geen tijd
   useWakeLock();
   const view = live && s && live.version === s.version && live.now > s.now ? live : s;
-  const film = useFilm(view?.q?.film);
+  const film = useFilm(view?.phase === 'ronde' ? view.round?.film : view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
   const start = () => { geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
@@ -53,13 +53,13 @@ function useFilm(url?: string | null) {
   return local && local.url === url ? local.src : url ?? null;
 }
 
-function Film({ s, src }: { s: State; src: string | null }) {
+function Film({ s, src, klaar }: { s: State; src: string | null; klaar?: () => void }) {
   const [first] = useState(src); // niet halverwege van bron wisselen
   const [error, setError] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { const v = ref.current; if (!v) return; v.currentTime = 0; v.play().catch(() => {}); }, [s.fx]);
   if (error || !first) return <p className="m-auto text-mist" style={{ fontSize: u(2.6) }}>Het filmpje wil niet laden. De vraag komt eraan.</p>;
-  return <video ref={ref} src={first} playsInline onError={() => setError(true)} className="op absolute inset-0 m-auto h-full w-full object-contain" />;
+  return <video ref={ref} src={first} playsInline onEnded={klaar} onError={() => { setError(true); klaar?.(); }} className="op absolute inset-0 m-auto h-full w-full object-contain" />;
 }
 
 function Snow() {
@@ -93,7 +93,7 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
       return;
     }
     straks.current.forEach(clearTimeout); straks.current = [];
-    if (s.phase === 'ronde' || s.phase === 'aankondiging') speel('vraag');
+    if ((s.phase === 'ronde' && !s.round!.film) || s.phase === 'aankondiging') speel('vraag');
     if (s.phase === 'open') { if (s.q?.kind === 'stop') over(s.phaseAt + AFTEL_MS - now(), 'open'); else speel('open'); }
     if (s.phase === 'gesloten') speel(joined > 0 && n >= joined ? 'compleet' : 'dicht');
     if (s.phase === 'finale') speel(s.step >= 3 ? 'winst' : 'deelt', s.step >= 3 ? 0 : trede(s.step));
@@ -119,13 +119,7 @@ function Scene(p: P) {
   const key = `${s.phase}-${s.q?.id ?? s.round?.nr ?? ''}`;
   if (s.phase === 'lobby') return <Lobby s={s} />;
   if (s.phase === 'welkom') return <Welcome />;
-  if (s.phase === 'ronde') return (
-    <div key={key} className="m-auto text-center">
-      <p className="op text-goud" style={{ fontSize: u(3) }}>Ronde {s.round!.nr} van {s.round!.total}</p>
-      <h1 className={`slag ${head}`} style={{ fontSize: u(11), animationDelay: '.25s' }}>{s.round!.title}</h1>
-      {s.round!.subtitle && <p className="op text-mist" style={{ fontSize: u(2.6), marginTop: u(2), animationDelay: '.7s' }}>{s.round!.subtitle}</p>}
-    </div>
-  );
+  if (s.phase === 'ronde') return s.round!.film ? <Intro key={`${key}-${s.fx}`} {...p} /> : <Ronde key={key} s={s} />;
   if (s.phase === 'stand') return <Standings key={key} s={s} />;
   if (s.phase === 'finale') return <Podium s={s} />;
   if (s.phase === 'aankondiging') return s.round!.style === 'dossier' ? <Folder key={key} s={s} /> : <Announce key={key} s={s} />;
@@ -134,6 +128,22 @@ function Scene(p: P) {
   if (s.q!.kind === 'stop' && s.phase === 'open') return <><Bar s={s} /><Stop s={s} now={p.now} /></>;
   if ((s.q!.kind === 'stop' || s.q!.kind === 'meerderheid') && s.phase === 'gesloten') return <><Bar s={s} /><h1 className={`slag ${head} m-auto`} style={{ fontSize: u(8) }}>{s.q!.kind === 'stop' ? 'Alle tijden zijn binnen' : 'De stemmen zijn binnen'}</h1></>;
   return <Ask key={s.q!.id} {...p} />;
+}
+
+function Ronde({ s }: { s: State }) {
+  return (
+    <div className="m-auto text-center">
+      <p className="op text-goud" style={{ fontSize: u(3) }}>Ronde {s.round!.nr} van {s.round!.total}</p>
+      <h1 className={`slag ${head}`} style={{ fontSize: u(11), animationDelay: '.25s' }}>{s.round!.title}</h1>
+      {s.round!.subtitle && <p className="op text-mist" style={{ fontSize: u(2.6), marginTop: u(2), animationDelay: '.7s' }}>{s.round!.subtitle}</p>}
+    </div>
+  );
+}
+
+/** Het introfilmpje van een ronde, en daarna de naam van de ronde. */
+function Intro({ s, film }: P) {
+  const [klaar, setKlaar] = useState(false);
+  return klaar ? <Ronde s={s} /> : <Film s={s} src={film} klaar={() => { setKlaar(true); speel('vraag'); }} />;
 }
 
 function Lobby({ s }: { s: State }) {
@@ -257,9 +267,14 @@ function Ask({ s, secs, now }: P) {
 const isFoto = (url?: string | null) => !!url && /\.jpe?g($|\?)/i.test(url);
 
 /** De foto over het hele scherm. `stand` bepaalt waar ruimte komt voor tekst; de foto schuift daar vloeiend naartoe. */
-function Foto({ src, stand }: { src: string; stand: 'groot' | 'onder' | 'zij' | 'ver' }) {
-  const [ratio, setRatio] = useState(0);
+function Foto({ src, stand, ratio, setRatio }: { src: string; stand: 'groot' | 'onder' | 'zij' | 'ver' | 'heel'; ratio: number; setRatio: (n: number) => void }) {
   const donker = (on: boolean, background: string) => <div className="absolute inset-0 transition-opacity duration-1000" style={{ background, opacity: on ? 1 : 0 }} />;
+  if (stand === 'heel') return (
+    <div aria-hidden className="absolute inset-0 overflow-hidden">
+      <img src={src} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30" style={{ filter: `blur(${u(2.4)})` }} />
+      <img src={src} alt="" className="op absolute right-0 top-0 h-full" style={{ maxWidth: u(57), objectFit: 'contain', maskImage: 'linear-gradient(90deg, transparent, #000 9%)' }} />
+    </div>
+  );
   return (
     <div aria-hidden className="absolute inset-0 overflow-hidden">
       {/* Een bredere foto dan het scherm: dezelfde foto, vaag, vult de strook erboven. */}
@@ -277,15 +292,16 @@ function Foto({ src, stand }: { src: string; stand: 'groot' | 'onder' | 'zij' | 
 
 function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: boolean }) {
   const q = s.q!, schatting = q.kind === 'getal' || q.kind === 'duur' || q.kind === 'stop', antwoorden = s.phase !== 'vraag', dicht = s.phase === 'gesloten' || s.phase === 'onthulling';
-  const stand = !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
+  const [ratio, setRatio] = useState(0), heel = ratio > 0 && ratio < 1.3 && q.kind === 'keuze';
+  const stand = heel ? 'heel' : !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
   const lang = (q.prompt?.length ?? 0) > 110;
   return (
     <>
-      <Foto src={q.image!} stand={stand} />
-      <div className="relative"><Bar s={s} secs={secs} leeg={stand === 'groot'} /></div>
-      <div className={`relative flex min-h-0 flex-1 flex-col ${stand === 'zij' || stand === 'ver' ? 'justify-center' : 'justify-end'}`} style={{ gap: u(1.6), marginLeft: stand === 'zij' ? u(33) : 0 }}>
+      <Foto src={q.image!} stand={stand} ratio={ratio} setRatio={setRatio} />
+      <div className="relative" style={{ maxWidth: heel ? u(38) : undefined }}><Bar s={s} secs={secs} leeg={stand === 'groot'} /></div>
+      <div className={`relative flex min-h-0 flex-1 flex-col ${stand === 'zij' || stand === 'ver' || heel ? 'justify-center' : 'justify-end'}`} style={{ gap: u(1.6), marginLeft: stand === 'zij' ? u(33) : 0, maxWidth: heel ? u(38) : undefined }}>
         {stand === 'groot' && <BarTekst s={s} />}
-        <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(stand === 'groot' ? (lang ? 3.4 : 4.2) : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
+        <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(heel ? (antwoorden ? 2.1 : 2.8) : stand === 'groot' ? (lang ? 3.4 : 4.2) : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
         {antwoorden && q.kind === 'keuze' && <Options s={s} shown={shown} breed />}
         {antwoorden && q.kind === 'dubbel' && <Double s={s} shown={shown} />}
         {q.kind === 'meerderheid' && shown && <Chosen s={s} />}

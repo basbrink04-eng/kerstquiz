@@ -50,7 +50,7 @@ function nextStep(s: HostState): [string, string, string] {
   switch (s.phase) {
     case 'lobby': return ['Wachtkamer', `${s.people.filter((p) => p.joined).length} van ${s.people.length} spelers binnen.`, 'Start de quiz'];
     case 'welkom': return ['Roos aan het woord', 'Het praatje duurt ongeveer anderhalve minuut. Tik pas verder als ze klaar is.', 'Naar ronde 1'];
-    case 'ronde': return [s.round!.title, 'De ronde staat groot op tv.', 'Eerste vraag aankondigen'];
+    case 'ronde': return [s.round!.title, s.round!.film ? 'Eerst speelt het introfilmpje, daarna staat de ronde groot op tv.' : 'De ronde staat groot op tv.', 'Eerste vraag aankondigen'];
     case 'aankondiging': return q!.isWager ? ['Inzetten', `${s.host.players.filter((p) => p.staked).length} van ${s.host.players.length} hebben ingezet.`, film ? 'Inzet sluiten, filmpje starten' : 'Inzet sluiten, vraag tonen'] : ['Aankondiging', s.round!.joker && !dossier ? 'Spelers kunnen nu hun joker inzetten.' : dossier ? 'De map ligt klaar op tv.' : 'De punten staan op tv.', film ? 'Filmpje starten' : dossier ? 'Verhaal tonen' : tong ? 'Tongbreker tonen' : 'Vraag tonen'];
     case 'film': return ['Het filmpje speelt', 'De vraag is nog niet zichtbaar, ook niet op de telefoons.', 'Vraag tonen'];
     case 'vraag': if (tong) return ['De tongbreker', 'Lees hem voor. Daarna is iedereen één voor één aan de beurt.', 'Begin met de eerste speler'];
@@ -102,6 +102,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               {sol.options2 && <><p>{sol.prompt2}</p><ol className="flex flex-col gap-1">{sol.options2.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice2 ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice2 ? ' (goed)' : ''}</li>)}</ol></>}
               {sol.number != null && <p>{s.q!.kind === 'stop' ? 'Doel' : 'Antwoord'}: <b>{waarde(sol.number, s.q!.kind, s.q!.unit)}</b></p>}
               {sol.author && <p>{s.q!.image ? 'Op de foto' : 'Schrijver'}: <b>{sol.author}</b></p>}
+              {sol.verteller && <p>Ingestuurd door <b>{sol.verteller}</b>. Die stemt voor de schijn mee en krijgt nooit de 200 punten.</p>}
               {sol.note && <p className="rounded-lg bg-[#fbeecb] px-3 py-2">{sol.note}</p>}
               {s.q!.jokers.length > 0 && <p>Joker ingezet door {s.q!.jokers.join(', ')}</p>}
             </section>
@@ -138,6 +139,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               <div className="flex flex-wrap gap-2">{s.host.players.map((p) => <span key={p.id} className={`rounded-full border px-3 py-1 ${done.has(p.pid) ? 'border-[#17314f] bg-[#17314f] text-white' : 'border-[#7a8396]'}`}>{p.name}</span>)}</div></section>
           )}
           <div className="flex flex-wrap gap-2">
+            {s.phase === 'ronde' && s.round!.film && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Intro opnieuw</button>}
             {s.phase === 'film' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Filmpje opnieuw</button>}
             {s.phase === 'open' && !turn && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
             {s.phase === 'gesloten' && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act('heropen')}>Nog 15 seconden</button>}

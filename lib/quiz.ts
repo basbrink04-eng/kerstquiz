@@ -27,16 +27,16 @@ export type State = {
   deadline: number | null; pausedLeft: number | null; title: string; drank: boolean; stem: boolean;
   people: { id: string; name: string; joined: boolean }[];
   welkom?: string | null;
-  round?: { title: string; subtitle: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
+  round?: { title: string; subtitle: string | null; film?: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
   q?: Question; standings?: Row[];
 };
 export type Me = {
   id: string; name: string; answer?: number | null; pick?: string | null; answered?: boolean; stake?: number | null; maxStake?: number;
-  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number; drank?: Drank;
+  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number; drank?: Drank; verteller?: boolean;
 };
 export type Host = {
   players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];
-  solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null } | null;
+  solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null; verteller: string | null } | null;
   tie: boolean;
   list: { id: string; round: string; prompt: string; kind: Kind; points: number; status: string }[];
   log: { action: string; detail: string | null; at: number }[];

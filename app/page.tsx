@@ -114,7 +114,7 @@ function Body(p: P) {
   switch (s.phase) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
     case 'welkom': return <Look head="Kijk naar de televisie" text="Roos heeft iets te zeggen." />;
-    case 'ronde': return <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
+    case 'ronde': return s.round!.film ? <Look head="Kijk naar de televisie" text={`Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} /> : <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
     case 'film': return <Look head="Kijk naar de televisie" text="Na het filmpje komt de vraag." />;
     case 'vraag': return <><Prompt s={s} /><p className="text-mist">{s.q!.kind === 'tongbreker' ? 'Oefen vast in je hoofd. Straks ben jij aan de beurt.' : s.q!.kind === 'stop' ? 'Na 3, 2, 1 loopt de tijd. Je ziet geen klok, dus tel in je hoofd en tik op stop.' : s.q!.kind === 'meerderheid' ? 'Straks stem je op een naam. Punten als je stemt wat de meesten stemmen.' : 'Luister naar de vraag. Daarna kun je antwoorden.'}</p></>;
@@ -372,6 +372,13 @@ function Result({ s, now }: P) {
   const q = s.q!, m = s.me, pts = m.points ?? 0;
   if (q.void) return <Look head="Deze vraag telt niet mee" text="Niemand krijgt of verliest punten." />;
   const isAuthor = q.kind === 'dossier' && q.answer!.author === m.name;
+  if (m.verteller) return (
+    <div className="slag my-auto flex flex-col gap-2 pb-16">
+      <h1 className={`${title} text-5xl`}>{pts ? 'Goed gezwegen' : 'Ze wisten het al'}</h1>
+      <p className={`font-display text-9xl font-extrabold leading-none ${pts > 0 ? 'text-goud' : 'text-mist'}`}>{pts > 0 ? '+' : ''}{punten(pts)}</p>
+      <p className="text-lg text-mist">Jij stuurde dit verhaal over {q.answer!.author} in, dus je stem telde niet mee. Je krijgt 10 punten voor iedere speler die fout zat.</p>
+    </div>
+  );
   const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : q.kind === 'tongbreker' ? (pts > 0 ? 'Gelukt!' : 'Mislukt') : pts > 0 ? (q.kind === 'dubbel' ? (keuzes(m.answer!)[1] === q.answer!.choice2 ? 'Allebei goed!' : 'Goed, zonder bonus') : q.kind === 'meerderheid' ? 'Met de meerderheid mee' : q.kind === 'stop' ? 'Goed getimed' : q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
   const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? q.answer!.author : waarde(q.answer!.number, q.kind, q.unit);
   return (
