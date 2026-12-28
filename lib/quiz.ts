@@ -27,6 +27,7 @@ export type State = {
   id: string; code: string; phase: Phase; step: number; version: number; fx: number; now: number; phaseAt: number;
   deadline: number | null; pausedLeft: number | null; title: string; drank: boolean; stem: boolean;
   people: { id: string; name: string; photo?: string | null; joined: boolean }[];
+  quizmaster?: { id: string; name: string; photo?: string | null } | null;
   welkom?: string | null;
   round?: { title: string; subtitle: string | null; film?: string | null; style: 'standaard' | 'dossier' | 'finale'; joker: boolean; nr: number; total: number };
   q?: Question; standings?: Row[];
@@ -125,7 +126,9 @@ export const STRIKE_MS = 420;
 /** Bij meerkeuze vallen eerst foute antwoorden weg, tot er nog twee over zijn. */
 export const AFVAL_MS = 700;
 export const afvallers = (q?: Question) => (q?.kind === 'keuze' || q?.kind === 'dubbel' ? Math.max(0, q.options!.length - 2) : 0);
-export const revealDelay = (s: State) => (s.q?.filmNaMs ?? 0) + (s.q?.kind === 'dossier' ? s.people.length * STRIKE_MS + 1200 : afvallers(s.q) * AFVAL_MS + 1800);
+/** Bij een dossier kan het verhaal ook van de quizmaster zijn, al speelt die niet mee. */
+export const verdachten = (s: State) => [...s.people, ...(s.quizmaster ? [s.quizmaster] : [])];
+export const revealDelay = (s: State) => (s.q?.filmNaMs ?? 0) + (s.q?.kind === 'dossier' ? verdachten(s).length * STRIKE_MS + 1200 : afvallers(s.q) * AFVAL_MS + 1800);
 
 export function useAfter(at: number | null, now: () => number) {
   const [, tick] = useState(0);

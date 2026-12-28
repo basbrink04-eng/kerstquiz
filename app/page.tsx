@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Me, type Question, type State } from '@/lib/quiz';
+import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Me, type Question, type State } from '@/lib/quiz';
 
 type PlayerState = State & { me: Me };
 const KEY = 'kerstquiz-speler';
@@ -316,7 +316,8 @@ function Guess({ s, token, secs, refresh }: P) {
 function Vote({ s, token, secs, refresh }: P) {
   const { busy, error, send } = useSend(refresh);
   const [pick, setPick] = useState<string | null>(null);
-  const name = (id?: string | null) => s.people.find((p) => p.id === id)?.name;
+  const lijst = s.q!.kind === 'dossier' ? verdachten(s) : s.people;
+  const name = (id?: string | null) => lijst.find((p) => p.id === id)?.name;
   const shut = secs === 0 || s.pausedLeft != null;
   if (s.me.answered) return <><Clock s={s} secs={secs} /><Look head={name(s.me.pick) ?? ''} text={s.q!.kind === 'meerderheid' ? 'Je stem staat vast.' : 'Je stem staat vast. Laat niets merken.'} /></>;
   return (
@@ -324,7 +325,7 @@ function Vote({ s, token, secs, refresh }: P) {
       <Clock s={s} secs={secs} />
       <Prompt s={s} />
       <div className="grid grid-cols-2 gap-2">
-        {s.people.map((p) => (
+        {lijst.map((p) => (
           <button key={p.id} disabled={busy || shut} aria-pressed={pick === p.id} onClick={() => setPick(p.id)}
             className={`min-h-12 rounded-lg border-2 text-lg font-medium ${pick === p.id ? 'border-licht bg-blauw' : 'border-rand bg-vlak'}`}>{p.name}</button>
         ))}
@@ -362,7 +363,7 @@ function Closed({ s }: { s: PlayerState }) {
   const q = s.q!, me = s.me;
   if (!me.answered) return <Look head="De tijd is om" text="Je hebt niets ingevuld. Volgende keer beter." />;
   if (q.kind === 'stop') return <Look head="Alle tijden zijn binnen" text="Kijk naar de televisie." />;
-  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' ? s.people.find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
+  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' ? verdachten(s).find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
   return <Look head={mine} text={q.kind === 'dossier' ? 'De stemmen liggen vast. Overtuig de rest!' : 'Je antwoord staat vast. Kijk naar de televisie.'} />;
 }
 

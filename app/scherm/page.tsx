@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { geluidAan, speel, trede } from '@/lib/geluid';
-import { AFTEL_MS, AFVAL_MS, afvallers, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, waarde, type Named, type Row, type State } from '@/lib/quiz';
+import { AFTEL_MS, AFVAL_MS, afvallers, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -29,7 +29,7 @@ export default function Page() {
   }, []);
 
   const start = () => { kanaal.current?.postMessage('start'); geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
-  const people = view?.people, fotos = useMemo(() => new Map(people?.flatMap((p) => (p.photo ? [[p.name, p.photo] as const] : []))), [people]);
+  const fotos = useMemo(() => new Map(view ? verdachten(view).flatMap((p) => (p.photo ? [[p.name, p.photo] as const] : [])) : []), [view]);
   const style = view?.round?.style, plain = !view || view.phase === 'lobby';
   return (
     <main className={`tv ${!plain && style === 'dossier' ? 'tv-dossier' : ''} ${(!plain && style === 'finale') || view?.phase === 'finale' ? 'tv-finale' : ''}`}>
@@ -153,7 +153,7 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
     if (s.phase === 'finale') speel(s.step >= 3 ? 'winst' : 'deelt', s.step >= 3 ? 0 : trede(s.step));
     if (s.phase === 'onthulling') {
       const start = s.phaseAt + (s.q?.filmNaMs ?? 0) - now(), weg = afvallers(s.q);
-      if (s.q?.kind === 'dossier') for (let i = 1; i < s.people.length; i++) over(start + i * STRIKE_MS, 'streep');
+      if (s.q?.kind === 'dossier') for (let i = 1; i < verdachten(s).length; i++) over(start + i * STRIKE_MS, 'streep');
       else if (s.q?.kind !== 'tongbreker') { for (let i = 1; i <= weg; i++) over(start + i * AFVAL_MS, 'streep'); over(start + weg * AFVAL_MS, 'roffel'); }
       over(s.phaseAt + revealDelay(s) - now() - 500, 'goed');
     }
@@ -319,7 +319,7 @@ function Ask({ s, secs, now }: P) {
         <div className="flex min-h-0 items-center" style={{ gap: u(3) }}>
           {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(44) }} />}
           {dossier && !q.image
-            ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 260 ? 2.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>Verklaring {String(q.nr).padStart(2, '0')}, afgelegd door: onbekend</p>“{q.prompt}”<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
+            ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 400 ? 2.2 : (q.prompt?.length ?? 0) > 260 ? 2.5 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>Verklaring {String(q.nr).padStart(2, '0')}, afgelegd door: onbekend</p>“{q.prompt}”<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
             : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : q.kind === 'meerderheid' && shown ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
         {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} now={now} />}
@@ -561,13 +561,13 @@ function Strike({ s, now }: { s: State; now: () => number }) {
   // Vaste, willekeurig ogende volgorde; de schrijver blijft als laatste over.
   const order = useMemo(() => {
     const h = (x: string) => [...(s.q!.id + x)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    return s.people.filter((p) => p.name !== s.q!.answer!.author).sort((a, b) => h(a.id) - h(b.id)).map((p) => p.name);
+    return verdachten(s).filter((p) => p.name !== s.q!.answer!.author).sort((a, b) => h(a.id) - h(b.id)).map((p) => p.name);
   }, [s.q!.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const gone = new Set(order.slice(0, Math.max(0, Math.floor((now() - s.phaseAt) / STRIKE_MS))));
   const last = gone.size === order.length;
   return (
     <div className="flex flex-1 flex-wrap content-center items-center justify-center" style={{ gap: `${u(2)} ${u(2.4)}` }}>
-      {s.people.map((p, i) => <div key={p.id} style={{ rotate: `${((i * 7) % 5) - 2}deg` }}><Polaroid name={p.name} size={s.people.length > 9 ? 11.4 : 13} weg={gone.has(p.name)} dader={last && !gone.has(p.name)} /></div>)}
+      {verdachten(s).map((p, i) => <div key={p.id} style={{ rotate: `${((i * 7) % 5) - 2}deg` }}><Polaroid name={p.name} size={s.people.length > 9 ? 11.4 : 13} weg={gone.has(p.name)} dader={last && !gone.has(p.name)} /></div>)}
     </div>
   );
 }
