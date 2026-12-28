@@ -19,7 +19,16 @@ export default function Page() {
   const film = useFilm(view?.phase === 'ronde' ? view.round?.film : view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
-  const start = () => { geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
+  // Staat de presentatie in twee tabbladen open, dan praat Roos dubbel. Alleen het laatst gestarte scherm blijft aan.
+  const kanaal = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const k = kanaal.current = new BroadcastChannel('kerstquiz-tv');
+    k.onmessage = () => setOn(false);
+    return () => k.close();
+  }, []);
+
+  const start = () => { kanaal.current?.postMessage('start'); geluidAan('goed'); document.documentElement.requestFullscreen?.().catch(() => {}); setOn(true); };
   const style = view?.round?.style, plain = !view || view.phase === 'lobby';
   return (
     <main className={`tv ${!plain && style === 'dossier' ? 'tv-dossier' : ''} ${(!plain && style === 'finale') || view?.phase === 'finale' ? 'tv-finale' : ''}`}>
@@ -272,7 +281,7 @@ function Foto({ src, stand, ratio, setRatio }: { src: string; stand: 'groot' | '
   if (stand === 'heel') return (
     <div aria-hidden className="absolute inset-0 overflow-hidden">
       <img src={src} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30" style={{ filter: `blur(${u(2.4)})` }} />
-      <img src={src} alt="" className="op absolute right-0 top-0 h-full" style={{ maxWidth: u(57), objectFit: 'contain', maskImage: 'linear-gradient(90deg, transparent, #000 9%)' }} />
+      <img src={src} alt="" className="op absolute right-0 top-0 h-full" style={{ maxWidth: u(57), objectFit: 'cover', maskImage: 'linear-gradient(90deg, transparent, #000 9%)' }} />
     </div>
   );
   return (
@@ -292,7 +301,7 @@ function Foto({ src, stand, ratio, setRatio }: { src: string; stand: 'groot' | '
 
 function FotoVraag({ s, secs, shown }: { s: State; secs: number | null; shown: boolean }) {
   const q = s.q!, schatting = q.kind === 'getal' || q.kind === 'duur' || q.kind === 'stop', antwoorden = s.phase !== 'vraag', dicht = s.phase === 'gesloten' || s.phase === 'onthulling';
-  const [ratio, setRatio] = useState(0), heel = ratio > 0 && ratio < 1.3 && q.kind === 'keuze';
+  const [ratio, setRatio] = useState(0), heel = ratio > 0 && ratio < 1.4 && q.kind === 'keuze';
   const stand = heel ? 'heel' : !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
   const lang = (q.prompt?.length ?? 0) > 110;
   return (
