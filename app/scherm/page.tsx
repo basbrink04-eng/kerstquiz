@@ -377,7 +377,7 @@ function FotoVraag({ s, secs, shown, now }: { s: State; secs: number | null; sho
   const q = s.q!, schatting = q.kind === 'getal' || q.kind === 'duur' || q.kind === 'stop', antwoorden = s.phase !== 'vraag', dicht = s.phase === 'gesloten' || s.phase === 'onthulling';
   const [ratio, setRatio] = useState(0), [klein, setKlein] = useState(false);
   // Een kleine foto zou op het hele scherm korrelig worden: die hangt in een lijst naast de vraag.
-  const kader = klein && ratio >= 1.4 && q.kind === 'keuze', heel = kader || (ratio > 0 && ratio < 1.4 && q.kind === 'keuze');
+  const kader = klein && ratio >= 1.4 && (q.kind === 'keuze' || (schatting && !dicht)), heel = kader || (ratio > 0 && ratio < 1.4 && q.kind === 'keuze');
   const stand = kader ? 'kader' : heel ? 'heel' : !antwoorden ? 'groot' : q.kind === 'keuze' ? 'onder' : q.kind === 'dubbel' ? 'zij' : dicht ? 'ver' : 'groot';
   const lang = (q.prompt?.length ?? 0) > 110;
   return (
@@ -386,7 +386,7 @@ function FotoVraag({ s, secs, shown, now }: { s: State; secs: number | null; sho
       <div className="relative" style={{ maxWidth: heel ? u(kader ? 44 : 38) : undefined }}><Bar s={s} secs={secs} leeg={stand === 'groot'} /></div>
       <div className={`relative flex min-h-0 flex-1 flex-col ${stand === 'zij' || stand === 'ver' || heel ? 'justify-center' : 'justify-end'}`} style={{ gap: u(1.6), marginLeft: stand === 'zij' ? u(33) : 0, maxWidth: heel ? u(kader ? 44 : 38) : undefined }}>
         {stand === 'groot' && <BarTekst s={s} />}
-        <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(heel ? (antwoorden ? 2.1 : 2.8) : stand === 'groot' ? (lang ? 3.4 : 4.2) : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
+        <h1 key={stand} className={`op font-semibold leading-tight ${stand === 'groot' ? 'text-pretty' : 'text-balance'}`} style={{ fontSize: u(heel ? (antwoorden && !schatting ? 2.1 : 2.8) : stand === 'groot' ? (lang ? 3.4 : 4.2) : stand === 'ver' ? 2.3 : lang ? 2.5 : 3), maxWidth: stand === 'groot' ? u(76) : undefined, textShadow: `0 ${u(.1)} ${u(.8)} #080d18` }}>{q.prompt}</h1>
         {antwoorden && q.kind === 'keuze' && <Options s={s} shown={shown} now={now} breed krap={kader} />}
         {antwoorden && q.kind === 'dubbel' && <Double s={s} shown={shown} now={now} />}
         {q.kind === 'meerderheid' && shown && <Chosen s={s} />}
@@ -610,8 +610,14 @@ const ZONES = {
   drinkt: { cls: 'border-rood bg-rood', head: 'Drinken', text: DRINKEN },
 };
 
+/** Zonder meespelende telefoons is de stand leeg. Bij proefdraaien toont de tv dan een voorbeeld met verzonnen scores. */
+function voorbeeld(s: State): Row[] {
+  const n = s.people.length, k = Math.min(3, Math.floor(n / 2));
+  return s.people.map((p, i) => ({ name: p.name, total: 1450 - i * 90, round: 320 - i * 20, rank: i + 1, prev: i + 1, pos: i + 1, drank: s.drank ? (i < k ? 'deelt' : i >= n - k ? 'drinkt' : undefined) : undefined }));
+}
+
 function Standings({ s }: { s: State }) {
-  const rows = s.standings!, max = Math.max(1, rows[0]?.total ?? 1), klaar = standKlaar(rows.length) / 1000, h = Math.min(5, 40 / rows.length);
+  const proef = s.standings!.length < 2, rows = proef ? voorbeeld(s) : s.standings!, max = Math.max(1, rows[0]?.total ?? 1), klaar = standKlaar(rows.length) / 1000, h = Math.min(5, 40 / rows.length);
   const drank = rows.some((r) => r.drank), zones: { wat: keyof typeof ZONES; rows: Row[] }[] = [];
   for (const r of rows) {
     const wat = r.drank ?? 'veilig';
@@ -621,6 +627,7 @@ function Standings({ s }: { s: State }) {
     <>
       <div className="flex items-baseline justify-between">
         <h1 className={head} style={{ fontSize: u(4.8) }}>Tussenstand</h1>
+        {proef && <p className="rounded-md bg-goud font-semibold text-inkt" style={{ fontSize: u(1.9), padding: `${u(.4)} ${u(1.4)}` }}>Voorbeeld, nog geen spelers</p>}
         <p className="text-mist" style={{ fontSize: u(2) }}>na ronde {s.round!.nr} van {s.round!.total}</p>
       </div>
       <div className="flex flex-1 flex-col justify-center" style={{ gap: u(.7) }}>

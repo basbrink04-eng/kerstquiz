@@ -60,7 +60,7 @@ function nextStep(s: HostState): [string, string, string] {
       return ['De klok loopt', 'Sluit vanzelf als iedereen klaar is of de tijd om is.', 'Nu sluiten'];
     case 'gesloten': return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : votes ? ['De stemmen zijn binnen', 'De uitslag is nog geheim.', 'Onthul de uitslag'] : stop ? ['Alle tijden zijn binnen', 'De tijden zijn nog geheim.', 'Onthul de tijden'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
     case 'onthulling': return ['Onthuld', tong ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : dossier ? `${q!.answer!.author} mag het uitleggen.` : 'De punten zijn verwerkt.', more ? 'Volgende vraag' : later ? 'Tussenstand tonen' : 'Naar het eindklassement'];
-    case 'stand': return ['Tussenstand', s.standings?.some((r) => r.drank) ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
+    case 'stand': return ['Tussenstand', s.standings?.some((r) => r.drank) ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : s.standings!.length < 2 ? 'Er doen nog geen twee spelers mee. Op tv staat een voorbeeld.' : 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
     case 'finale': return ['Eindklassement', ['Plaats 4 en lager staan op tv.', 'De nummer 3 is onthuld.', 'De nummer 2 is onthuld.', 'De winnaar is bekend.'][s.step], ['Onthul nummer 3', 'Onthul nummer 2', 'Onthul de winnaar', 'De quiz is klaar'][s.step]];
   }
 }
