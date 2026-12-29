@@ -79,11 +79,13 @@ function Desk({ token, out }: { token: string; out: () => void }) {
     setBusy(true); setFault(null);
     try { await rpc(fn, { p_host: token, ...args }); await refresh(); } catch (e) { setFault(errorText(e)); refresh(); } finally { setBusy(false); }
   };
+  const terug = (p_nu = false) => run('regie_terug', { p_version: s!.version, p_nu });
   const act = (p_action: string, p_id: string | null = null, p_points: number | null = null) => run('regie_actie', { p_action, p_id, p_points });
   if (!s) return <p className="p-8">{error ?? 'Even verbinden…'}</p>;
   if (s.leeg) return <div className="mx-auto flex max-w-sm flex-col gap-4 px-4 pt-16"><h1 className="font-display text-5xl font-extrabold">Regie</h1><p>Er staat nog geen quiz klaar. Je krijgt straks een spelcode voor de spelers.</p>{fault && <p role="alert">{fault}</p>}<button className={blue} disabled={busy} onClick={() => run('regie_start')}>Quiz klaarzetten</button></div>;
 
-  const [head, hint, label] = nextStep(s);
+  const kijkt = s.host.terug, [head, uitleg, verder] = nextStep(s);
+  const hint = kijkt ? 'Met deze knop kom je stap voor stap weer waar jullie waren.' : uitleg, label = kijkt ? 'Eén stap vooruit' : verder;
   const done = new Set(s.q?.answered ?? []), sol = s.host.solution, dossier = s.q?.kind === 'dossier';
   const paused = s.pausedLeft != null, turn = s.q?.kind === 'tongbreker' && s.phase === 'open', hints = s.q?.kind === 'imposter' && s.phase === 'open' && !s.deadline;
   return (
@@ -93,6 +95,15 @@ function Desk({ token, out }: { token: string; out: () => void }) {
 
       {tab === 'spel' && (
         <div className="flex flex-col gap-5">
+          {kijkt && (
+            <section className="flex flex-col gap-3 rounded-xl border-2 border-goud bg-[#fbeecb] p-4">
+              <p><b>Je kijkt terug.</b> Tv en telefoons kijken mee. De quiz staat stil, alle punten en antwoorden blijven bewaard.</p>
+              <div className="flex flex-wrap gap-2">
+                <button className={`${btn} bg-white`} disabled={busy || !s.host.kanTerug} onClick={() => terug()}>Nog een stap terug</button>
+                <button className={`${btn} bg-white`} disabled={busy} onClick={() => terug(true)}>Meteen naar waar we waren</button>
+              </div>
+            </section>
+          )}
           <div className="flex items-end justify-between gap-4">
             <div><p className="text-[#454d5e]">{s.round ? `Ronde ${s.round.nr}: ${s.round.title}` : `Spelcode ${s.code}`}{s.q && !s.q.isTiebreak ? `, ${s.q.nr} van ${s.q.total}` : ''}</p><h1 className="font-display text-4xl font-extrabold leading-tight">{paused ? 'Gepauzeerd' : head}</h1></div>
             {secs != null && <span className="font-display text-6xl font-extrabold leading-none tabular-nums">{secs}</span>}
@@ -144,19 +155,20 @@ function Desk({ token, out }: { token: string; out: () => void }) {
           <div className="flex flex-wrap gap-2">
             {s.phase === 'ronde' && s.round!.film && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Intro opnieuw</button>}
             {s.phase === 'film' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Filmpje opnieuw</button>}
-            {hints && <Sure label="Nieuw woord loten" ask="Iedereen krijgt een nieuw woord. Doen?" disabled={busy} onYes={() => act('hertrek', null, s.version)} />}
+            {!kijkt && hints && <Sure label="Nieuw woord loten" ask="Iedereen krijgt een nieuw woord. Doen?" disabled={busy} onYes={() => act('hertrek', null, s.version)} />}
             {s.phase === 'open' && !turn && !hints && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
             {s.phase === 'gesloten' && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act('heropen')}>Nog 15 seconden</button>}
             {s.phase === 'welkom' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Praatje opnieuw</button>}
             {s.q?.audio && (s.phase === 'vraag' || s.phase === 'open') && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Geluid opnieuw</button>}
-            {['aankondiging', 'film', 'vraag', 'open', 'gesloten'].includes(s.phase) && <Sure label="Overslaan" ask="Echt overslaan?" disabled={busy} onYes={() => act('overslaan')} />}
-            {s.phase === 'onthulling' && !s.q!.void && <Sure label="Vraag ongeldig verklaren" ask="Punten terugdraaien?" disabled={busy} onYes={() => act('ongeldig')} />}
-            {['lobby', 'ronde', 'stand'].includes(s.phase) && <>
+            {!kijkt && ['aankondiging', 'film', 'vraag', 'open', 'gesloten'].includes(s.phase) && <Sure label="Overslaan" ask="Echt overslaan?" disabled={busy} onYes={() => act('overslaan')} />}
+            {!kijkt && s.phase === 'onthulling' && !s.q!.void && <Sure label="Vraag ongeldig verklaren" ask="Punten terugdraaien?" disabled={busy} onYes={() => act('ongeldig')} />}
+            {!kijkt && ['lobby', 'ronde', 'stand'].includes(s.phase) && <>
               <button className={btn} disabled={busy} onClick={() => act('drank')}>Drankregel {s.drank ? 'uitzetten' : 'aanzetten'}</button>
               {s.phase === 'lobby' && <button className={btn} disabled={busy} onClick={() => act('stem')}>Praatje van Svetlana {s.stem ? 'overslaan' : 'toch afspelen'}</button>}
             </>}
             {s.host.tie && <button className={`${btn} bg-goud`} disabled={busy} onClick={() => act('beslissing')}>Gelijke stand: speel de beslissingsvraag</button>}
           </div>
+          {!kijkt && s.host.kanTerug && !(s.q?.kind === 'stop' && s.phase === 'open') && <div className="border-t border-[#d3cdbb] pt-4"><Sure label="↶ Eén stap terug" ask="Zeker terug op tv?" disabled={busy} onYes={() => terug()} /></div>}
         </div>
       )}
       {tab === 'spelers' && <Players s={s} busy={busy} act={act} done={done} />}
@@ -164,7 +176,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
 
       <div className="fixed inset-x-0 bottom-0 border-t border-[#d3cdbb] bg-room px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="mx-auto max-w-2xl"><p className="mb-2 text-[#454d5e]">{paused ? 'De klok staat stil. Hervat om verder te gaan.' : hint}</p>
-          <button className={blue} disabled={busy || paused || (turn && !!s.q!.beurt) || (s.phase === 'finale' && s.step >= 3)} onClick={() => run('regie_volgende', { p_version: s.version })}>{label}</button></div>
+          <button className={blue} disabled={busy || paused || (turn && !!s.q!.beurt) || (!kijkt && s.phase === 'finale' && s.step >= 3)} onClick={() => run('regie_volgende', { p_version: s.version })}>{label}</button></div>
       </div>
     </div>
   );

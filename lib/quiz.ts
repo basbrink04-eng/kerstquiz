@@ -41,6 +41,7 @@ export type Host = {
   players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];
   solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null; author2: string | null; verteller: string | null } | null;
   tie: boolean;
+  terug: boolean; kanTerug: boolean; // terugkijken naar eerdere schermen; het echte spel staat dan stil
   list: { id: string; round: string; prompt: string; kind: Kind; points: number; status: string }[];
   log: { action: string; detail: string | null; at: number }[];
 };
