@@ -118,7 +118,7 @@ function Body(p: P) {
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
     case 'film': return <Look head="Kijk naar de televisie" text="Na het filmpje komt de vraag." />;
     case 'vraag': return <><Prompt s={s} /><p className="text-mist">{s.q!.kind === 'tongbreker' ? 'Oefen vast in je hoofd. Straks ben jij aan de beurt.' : s.q!.kind === 'imposter' ? 'Je krijgt zo je geheime woord. Laat je telefoon aan niemand zien.' : s.q!.kind === 'stop' ? 'Na 3, 2, 1 loopt de tijd. Je ziet geen klok, dus tel in je hoofd en tik op stop.' : s.q!.kind === 'meerderheid' ? 'Straks stem je op een naam. Punten als je stemt wat de meesten stemmen.' : 'Luister naar de vraag. Daarna kun je antwoorden.'}</p></>;
-    case 'open': return s.q!.kind === 'imposter' && !s.deadline ? <Woord s={s} /> : s.q!.kind === 'imposter' && !s.q!.volgorde!.includes(s.me.name) ? <Toekijken /> : s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'stop' ? <Stop {...p} /> : s.q!.kind === 'dossier' || s.q!.kind === 'meerderheid' || s.q!.kind === 'imposter' ? <Vote {...p} /> : <Guess {...p} />;
+    case 'open': return s.q!.kind === 'imposter' && !s.deadline ? <Woord s={s} /> : s.q!.kind === 'imposter' && !s.q!.volgorde!.includes(s.me.name) ? <Toekijken /> : s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'tekst' ? <Typ {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'stop' ? <Stop {...p} /> : s.q!.kind === 'dossier' || s.q!.kind === 'meerderheid' || s.q!.kind === 'imposter' ? <Vote {...p} /> : <Guess {...p} />;
     case 'gesloten': return <Closed s={s} />;
     case 'onthulling': return <Result {...p} />;
     case 'stand': return <Stand s={s} now={now} />;
@@ -331,6 +331,34 @@ function Guess({ s, token, secs, refresh }: P) {
   );
 }
 
+/** Zelf een antwoord typen; wijzigen kan tot de tijd om is. */
+function Typ({ s, token, secs, refresh }: P) {
+  const { busy, error, send } = useSend(refresh);
+  const had = s.me.answered ? s.me.tekst ?? '' : null, [edit, setEdit] = useState(had == null), [a, setA] = useState(had ?? '');
+  const shut = secs === 0 || s.pausedLeft != null, leeg = !a.trim();
+  return (
+    <>
+      <Clock s={s} secs={secs} />
+      <Prompt s={s} />
+      {!edit && had != null ? (
+        <div className="flex flex-col gap-4">
+          <p role="status" className="text-mist">Ontvangen. Jouw antwoord:</p>
+          <p className={`${title} text-4xl`} style={{ overflowWrap: 'anywhere' }}>{had}</p>
+          <button className={quiet} disabled={shut} onClick={() => setEdit(true)}>Wijzigen</button>
+        </div>
+      ) : (
+        <form className="flex flex-col gap-4" onSubmit={async (e) => { e.preventDefault(); if (!leeg && await send('quiz_tekst', { p_token: token, p_question: s.q!.id, p_tekst: a })) setEdit(false); }}>
+          <label className="flex flex-col gap-1 text-mist">Jouw antwoord
+            <input value={a} onChange={(e) => setA(e.target.value)} maxLength={60} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" className="w-full min-w-0 rounded-xl border-2 border-rand bg-vlak px-4 py-4 text-2xl font-semibold text-white" /></label>
+          <p className="text-mist">Hoofdletters en leestekens maken niet uit. De quizmaster beslist of het goed is.</p>
+          <Fault text={error} />
+          <button className={gold} disabled={busy || shut || leeg}>{busy ? 'Versturen…' : leeg ? 'Typ een antwoord' : 'Verstuur'}</button>
+        </form>
+      )}
+    </>
+  );
+}
+
 function Vote({ s, token, secs, refresh }: P) {
   const { busy, error, send } = useSend(refresh);
   const [pick, setPick] = useState<string | null>(null);
@@ -382,7 +410,7 @@ function Closed({ s }: { s: PlayerState }) {
   if (q.kind === 'imposter' && !me.answered) return <Look head="De stemmen zijn binnen" text="Kijk naar de televisie." />;
   if (!me.answered) return <Look head="De tijd is om" text="Je hebt niets ingevuld. Volgende keer beter." />;
   if (q.kind === 'stop') return <Look head="Alle tijden zijn binnen" text="Kijk naar de televisie." />;
-  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' || q.kind === 'imposter' ? verdachten(s).find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
+  const mine = q.kind === 'tekst' ? me.tekst! : q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' || q.kind === 'imposter' ? verdachten(s).find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
   return <Look head={mine} text={q.kind === 'dossier' ? 'De stemmen liggen vast. Overtuig de rest!' : 'Je antwoord staat vast. Kijk naar de televisie.'} />;
 }
 
@@ -411,7 +439,7 @@ function Result({ s, now }: P) {
     </div>
   );
   const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : q.kind === 'tongbreker' ? (pts > 0 ? 'Gelukt!' : 'Mislukt') : pts > 0 ? (q.kind === 'dubbel' ? (keuzes(m.answer!)[1] === q.answer!.choice2 ? 'Allebei goed!' : 'Goed, zonder bonus') : q.kind === 'meerderheid' ? 'Met de meerderheid mee' : q.kind === 'stop' ? 'Goed getimed' : q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
-  const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? daders(q).join(' of ') : waarde(q.answer!.number, q.kind, q.unit);
+  const right = q.kind === 'tekst' ? `“${q.answer!.tekst}”` : q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? daders(q).join(' of ') : waarde(q.answer!.number, q.kind, q.unit);
   return (
     <div className="slag my-auto flex flex-col gap-2 pb-16">
       <h1 className={`${title} text-5xl`}>{head}</h1>

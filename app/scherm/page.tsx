@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { geluidAan, speel, trede } from '@/lib/geluid';
-import { AFTEL_MS, AFVAL_MS, afvallers, daders, direct, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
+import { AFTEL_MS, AFVAL_MS, afvallers, daders, direct, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Getypt, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -64,7 +64,7 @@ function Gezicht({ name, size, vierkant }: { name: string; size: number; vierkan
 /** Confetti bij een goed antwoord, en vuurwerk voor de winnaar. */
 function Feest({ s, now }: { s: State; now: () => number }) {
   const finale = s.phase === 'finale' && s.step >= 3, q = s.q;
-  const raak = s.phase === 'onthulling' && q && !q.void && ['keuze', 'dubbel', 'getal', 'duur', 'stop'].includes(q.kind) && q.winners?.some((w) => w.points > 0);
+  const raak = s.phase === 'onthulling' && q && !q.void && ['keuze', 'dubbel', 'getal', 'duur', 'stop', 'tekst'].includes(q.kind) && q.winners?.some((w) => w.points > 0);
   const tijd = useAfter(raak ? s.phaseAt + revealDelay(s) - 500 : null, now), nu = (raak && tijd) || finale;
   const doek = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -321,12 +321,13 @@ function Ask({ s, secs, now }: P) {
           {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(dossier ? 38 : 44) }} />}
           {dossier
             ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 400 ? 2.2 : (q.prompt?.length ?? 0) > 260 ? 2.5 : direct(q) ? 4.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>{direct(q) ? 'Tip' : 'Verklaring'} {String(q.nr).padStart(2, '0')}, {direct(q) ? 'gezocht' : 'afgelegd door'}: onbekend</p>{direct(q) ? q.prompt : `“${q.prompt}”`}<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
-            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : q.kind === 'meerderheid' && shown ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
+            : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : (q.kind === 'meerderheid' && shown) || (q.kind === 'tekst' && ['gesloten', 'onthulling'].includes(s.phase)) ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
         {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} now={now} />}
         {q.kind === 'dubbel' && s.phase !== 'vraag' && <Double s={s} shown={shown} now={now} />}
         {q.kind === 'meerderheid' && shown && <Chosen s={s} />}
         {(q.kind === 'getal' || q.kind === 'duur' || (q.kind === 'stop' && shown)) && (s.phase === 'gesloten' || s.phase === 'onthulling') && <Guesses s={s} shown={shown} />}
+        {q.kind === 'tekst' && (s.phase === 'gesloten' || s.phase === 'onthulling') && <Teksten s={s} shown={shown} />}
         {s.phase === 'vraag' && !dossier && <Jokers names={q.jokers} />}
       </div>
       </div>
@@ -570,6 +571,26 @@ function Winners({ s }: { s: State }) {
   return <p className="op text-center" style={{ fontSize: u(2.3), minHeight: u(4) }}>{text ? <>{!q.void && <span className="text-mist">Goed: </span>}{text}</> : 'Niemand had het goed.'}</p>;
 }
 
+/** Wat iedereen zelf heeft getypt; bij de onthulling kleuren de goede antwoorden. */
+function Teksten({ s, shown }: { s: State; shown: boolean }) {
+  const q = s.q!, list = (q.tally ?? []) as Getypt[];
+  return (
+    <div className="flex flex-col" style={{ gap: u(1.6) }}>
+      {shown && <p className={`slag ${head} text-center text-goud`} style={{ fontSize: u(5.4) }}>{q.void ? 'Deze vraag telt niet mee' : `“${q.answer?.tekst}”`}</p>}
+      <div className="grid grid-cols-2" style={{ gap: u(.7), fontSize: u(1.9) }}>
+        {list.length === 0 && <p className="text-mist">Niemand heeft iets ingevuld.</p>}
+        {list.map((g, i) => (
+          <div key={g.name} className={`op flex items-center rounded-md ${shown && g.goed ? 'bg-goud text-inkt' : 'bg-vlak'} ${shown && !g.goed ? 'text-mist' : ''}`} style={{ padding: `${u(.5)} ${u(1.2)}`, gap: u(1.2), minHeight: u(4), animationDelay: `${i * .12}s` }}>
+            <span className={`shrink-0 ${shown && g.goed ? '' : 'text-mist'}`} style={{ width: u(7.5) }}>{g.name}</span>
+            <b className="min-w-0 flex-1 font-semibold leading-tight" style={{ overflowWrap: 'anywhere', fontSize: u(g.tekst.length > 32 ? 1.55 : 1.9) }}>{g.tekst}</b>
+            {shown && g.goed && !q.void && <span className="shrink-0 font-semibold">+{q.winners?.find((w) => w.name === g.name)?.points}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Guesses({ s, shown }: { s: State; shown: boolean }) {
   const q = s.q!, pts = new Map(q.winners?.map((w) => [w.name, w.points])), a = q.answer?.number;
   const list = [...((q.tally ?? []) as Named[])];
@@ -657,7 +678,7 @@ function voorbeeld(s: State): Row[] {
 }
 
 function Standings({ s }: { s: State }) {
-  const proef = s.standings!.length < 2, rows = proef ? voorbeeld(s) : s.standings!, max = Math.max(1, rows[0]?.total ?? 1), klaar = standKlaar(rows.length) / 1000, h = Math.min(5, 40 / rows.length);
+  const proef = s.standings!.length < 2, rows = proef ? voorbeeld(s) : s.standings!, max = Math.max(1, rows[0]?.total ?? 1), klaar = standKlaar(rows.length) / 1000, foto = s.round!.foto, h = Math.min(5, (foto ? 37.5 : 40) / rows.length);
   const drank = rows.some((r) => r.drank), zones: { wat: keyof typeof ZONES; rows: Row[] }[] = [];
   for (const r of rows) {
     const wat = r.drank ?? 'veilig';
@@ -665,6 +686,13 @@ function Standings({ s }: { s: State }) {
   }
   return (
     <>
+      {foto && (
+        <div aria-hidden className="op pointer-events-none absolute" style={{ right: `calc((${u(100)} - 100vw) / 2)`, top: `calc((${u(56.25)} - 100vh) / 2)`, height: '100vh', width: `calc(${u(36)} + (100vw - ${u(100)}) / 2)` }}>
+          <img src={foto} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" style={{ filter: `blur(${u(1.5)})` }} />
+          <img src={foto} alt="" className="absolute inset-0 h-full w-full object-contain" />
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col" style={{ width: foto ? u(57) : undefined }}>
       <div className="flex items-baseline justify-between">
         <h1 className={head} style={{ fontSize: u(4.8) }}>Tussenstand</h1>
         {proef && <p className="rounded-md bg-goud font-semibold text-inkt" style={{ fontSize: u(1.9), padding: `${u(.4)} ${u(1.4)}` }}>Voorbeeld, nog geen spelers</p>}
@@ -694,14 +722,15 @@ function Standings({ s }: { s: State }) {
                 })}
               </div>
               {drank && (
-                <div className={wat === 'veilig' ? 'op' : 'slag'} style={{ width: u(24), animationDelay: wait }}>
-                  <h2 className={`${head} ${wat === 'veilig' ? 'text-mist' : ''}`} style={{ fontSize: u(wat === 'veilig' ? 3 : 4.6) }}>{z.head}</h2>
-                  {z.text && group.length > 1 && <p className="leading-snug" style={{ fontSize: u(1.7), marginTop: u(.6) }}>{z.text}</p>}
+                <div className={wat === 'veilig' ? 'op' : 'slag'} style={{ width: u(foto ? 14 : 24), animationDelay: wait }}>
+                  <h2 className={`${head} whitespace-nowrap ${wat === 'veilig' ? 'text-mist' : ''}`} style={{ fontSize: u(wat === 'veilig' ? 3 : foto ? 2.9 : 4.6) }}>{z.head}</h2>
+                  {z.text && group.length > 1 && <p className="leading-snug" style={{ fontSize: u(foto ? 1.35 : 1.7), marginTop: u(.6) }}>{z.text}</p>}
                 </div>
               )}
             </section>
           );
         })}
+      </div>
       </div>
     </>
   );

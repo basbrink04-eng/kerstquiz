@@ -60,7 +60,8 @@ function nextStep(s: HostState): [string, string, string] {
       if (tong) return [q!.beurt ? `${q!.beurt} is aan de beurt` : 'Iedereen is geweest', q!.beurt ? 'Tik na elke poging op gelukt of mislukt.' : 'Klaar voor de uitslag.', 'Toon wie drinkt en wie uitdeelt'];
       if (stop) return ['De stopklok loopt', 'Alleen jij ziet wie al gestopt is. Zeg niets!', 'Nu sluiten'];
       return ['De klok loopt', 'Sluit vanzelf als iedereen klaar is of de tijd om is.', 'Nu sluiten'];
-    case 'gesloten': return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : votes || imp ? ['De stemmen zijn binnen', 'De uitslag is nog geheim.', imp ? 'Onthul de imposter' : 'Onthul de uitslag'] : stop ? ['Alle tijden zijn binnen', 'De tijden zijn nog geheim.', 'Onthul de tijden'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
+    case 'gesloten': if (q?.kind === 'tekst') { const n = s.host.teksten?.filter((x) => x.goed == null).length ?? 0; return ['Keur de antwoorden', n ? `Nog ${n} te keuren. Op tv staat wat iedereen typte, nog niet wat goed is.` : 'Alles is gekeurd. Bij de onthulling speelt eerst het originele filmpje.', 'Onthul de tekst']; }
+      return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : votes || imp ? ['De stemmen zijn binnen', 'De uitslag is nog geheim.', imp ? 'Onthul de imposter' : 'Onthul de uitslag'] : stop ? ['Alle tijden zijn binnen', 'De tijden zijn nog geheim.', 'Onthul de tijden'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
     case 'onthulling': return ['Onthuld', tong ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : dossier ? `${daders(q!).join(' en ')} ${q!.answer!.author2 ? 'mogen' : 'mag'} het uitleggen.` : 'De punten zijn verwerkt.', more ? 'Volgende vraag' : later ? 'Tussenstand tonen' : 'Naar het eindklassement'];
     case 'stand': return ['Tussenstand', s.standings?.some((r) => r.drank) ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : s.standings!.length < 2 ? 'Er doen nog geen twee spelers mee. Op tv staat een voorbeeld.' : 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
     case 'finale': return ['Eindklassement', ['Plaats 4 en lager staan op tv.', 'De nummer 3 is onthuld.', 'De nummer 2 is onthuld.', 'De winnaar is bekend.'][s.step], ['Onthul nummer 3', 'Onthul nummer 2', 'Onthul de winnaar', 'De quiz is klaar'][s.step]];
@@ -114,6 +115,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               {sol.options.length > 0 && <ol className="flex flex-col gap-1">{sol.options.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice ? ' (goed)' : ''}</li>)}</ol>}
               {sol.options2 && <><p>{sol.prompt2}</p><ol className="flex flex-col gap-1">{sol.options2.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice2 ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice2 ? ' (goed)' : ''}</li>)}</ol></>}
               {sol.number != null && <p>{s.q!.kind === 'stop' ? 'Doel' : 'Antwoord'}: <b>{waarde(sol.number, s.q!.kind, s.q!.unit)}</b></p>}
+              {sol.tekst && <p>Antwoord: <b>{sol.tekst}</b></p>}
               {sol.author && <p>Gaat over: <b>{sol.author}{sol.author2 ? ` en ${sol.author2}, allebei goed` : ''}</b></p>}
               {sol.verteller && <p>Kent het antwoord al: <b>{sol.verteller}</b>. Die stemt voor de schijn mee en krijgt nooit de 200 punten.</p>}
               {sol.note && <p className="rounded-lg bg-[#fbeecb] px-3 py-2">{sol.note}</p>}
@@ -126,6 +128,18 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               <p className="rounded-lg bg-rood px-3 py-2 text-white">Drinken: <b>{s.standings!.filter((r) => r.drank === 'drinkt').map((r) => r.name).join(', ') || 'niemand'}</b></p>
               <p className="rounded-lg bg-groen px-3 py-2 text-white">Uitdelen: <b>{s.standings!.filter((r) => r.drank === 'deelt').map((r) => r.name).join(', ')}</b></p>
               <p className="text-[#454d5e]">{DRINKEN} Iedere uitdeler kiest iemand anders.</p>
+            </section>
+          )}
+          {!!s.host.teksten?.length && s.q?.kind === 'tekst' && (
+            <section className="flex flex-col gap-2">
+              {s.host.teksten.map((x) => (
+                <div key={x.id} className="flex items-center gap-2 rounded-xl bg-white p-3">
+                  <p className="min-w-0 flex-1" style={{ overflowWrap: 'anywhere' }}><span className="text-[#454d5e]">{x.name}</span><br /><b>{x.tekst}</b></p>
+                  <button aria-pressed={x.goed === true} aria-label={`${x.name} goed`} className={`${btn} ${x.goed === true ? 'border-groen bg-groen text-white' : ''}`} disabled={busy} onClick={() => act('keur', x.id, 1)}>Goed</button>
+                  <button aria-pressed={x.goed === false} aria-label={`${x.name} fout`} className={`${btn} ${x.goed === false ? 'border-[#8c1d2c] bg-[#8c1d2c] text-white' : ''}`} disabled={busy} onClick={() => act('keur', x.id, 0)}>Fout</button>
+                </div>
+              ))}
+              {s.host.teksten.some((x) => x.goed == null) && <button className={`${btn} self-start`} disabled={busy} onClick={() => act('keur_rest')}>De rest is fout</button>}
             </section>
           )}
           {turn && (
@@ -176,7 +190,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
 
       <div className="fixed inset-x-0 bottom-0 border-t border-[#d3cdbb] bg-room px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="mx-auto max-w-2xl"><p className="mb-2 text-[#454d5e]">{paused ? 'De klok staat stil. Hervat om verder te gaan.' : hint}</p>
-          <button className={blue} disabled={busy || paused || (turn && !!s.q!.beurt) || (!kijkt && s.phase === 'finale' && s.step >= 3)} onClick={() => run('regie_volgende', { p_version: s.version })}>{label}</button></div>
+          <button className={blue} disabled={busy || paused || !!s.host.teksten?.some((x) => x.goed == null) || (turn && !!s.q!.beurt) || (!kijkt && s.phase === 'finale' && s.step >= 3)} onClick={() => run('regie_volgende', { p_version: s.version })}>{label}</button></div>
       </div>
     </div>
   );
