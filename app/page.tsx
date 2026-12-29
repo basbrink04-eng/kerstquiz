@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Me, type Question, type State } from '@/lib/quiz';
+import { direct, DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Me, type Question, type State } from '@/lib/quiz';
 
 type PlayerState = State & { me: Me };
 const KEY = 'kerstquiz-speler';
@@ -129,7 +129,7 @@ function Body(p: P) {
 function Prompt({ s }: { s: State }) {
   const q = s.q!;
   return q.kind === 'dossier' && !q.image
-    ? <p className="rounded bg-papier px-4 py-4 font-typed text-[17px] leading-snug text-inkt">“{q.prompt}”</p>
+    ? <p className="rounded bg-papier px-4 py-4 font-typed text-[17px] leading-snug text-inkt">{direct(q) ? q.prompt : `“${q.prompt}”`}</p>
     : <h1 className="text-2xl font-semibold leading-snug text-balance">{q.prompt}</h1>;
 }
 

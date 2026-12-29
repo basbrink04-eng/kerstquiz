@@ -190,3 +190,6 @@ export const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* privémodus */ } },
 };
+
+/** Een dossier dat rechtstreeks vraagt om wie het gaat, in plaats van een verhaal in de ik-vorm. */
+export const direct = (q: { prompt?: string | null }) => /^(Wie|Welke)\b.*\?$/.test(q.prompt ?? '');

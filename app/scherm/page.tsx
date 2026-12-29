@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { geluidAan, speel, trede } from '@/lib/geluid';
-import { AFTEL_MS, AFVAL_MS, afvallers, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
+import { AFTEL_MS, AFVAL_MS, afvallers, direct, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -319,7 +319,7 @@ function Ask({ s, secs, now }: P) {
         <div className="flex min-h-0 items-center" style={{ gap: u(3) }}>
           {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(44) }} />}
           {dossier && !q.image
-            ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 400 ? 2.2 : (q.prompt?.length ?? 0) > 260 ? 2.5 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>Verklaring {String(q.nr).padStart(2, '0')}, afgelegd door: onbekend</p>“{q.prompt}”<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
+            ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 400 ? 2.2 : (q.prompt?.length ?? 0) > 260 ? 2.5 : direct(q) ? 4.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>{direct(q) ? 'Tip' : 'Verklaring'} {String(q.nr).padStart(2, '0')}, {direct(q) ? 'gezocht' : 'afgelegd door'}: onbekend</p>{direct(q) ? q.prompt : `“${q.prompt}”`}<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
             : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : q.kind === 'meerderheid' && shown ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
         {q.kind === 'keuze' && s.phase !== 'vraag' && <Options s={s} shown={shown} now={now} />}
@@ -552,15 +552,15 @@ function Guesses({ s, shown }: { s: State; shown: boolean }) {
 }
 
 function Accused({ tally }: { tally: Named[] }) {
-  const max = Math.max(1, ...tally.map((t) => t.n));
+  const max = Math.max(1, ...tally.map((t) => t.n)), v = tally.length > 8 ? .78 : 1;
   return (
-    <div className="flex flex-1 flex-col justify-center" style={{ gap: u(2.4) }}>
-      <h1 className={`slag ${head}`} style={{ fontSize: u(6.5) }}>Wie zit hier te bluffen?</h1>
+    <div className="flex flex-1 flex-col justify-center" style={{ gap: u(v < 1 ? 1.1 : 2.4) }}>
+      <h1 className={`slag ${head}`} style={{ fontSize: u(6.5 * v) }}>Wie zit hier te bluffen?</h1>
       <div className="flex flex-col" style={{ gap: u(tally.length > 8 ? .2 : .9) }}>
         {tally.length === 0 && <p className="text-mist">Niemand heeft gestemd.</p>}
         {tally.map((t, i) => (
-          <div key={t.name} className="op flex items-center" style={{ gap: u(2), fontSize: u(2.5), animationDelay: `${.3 + i * .12}s` }}>
-            <Gezicht name={t.name} size={3.3} /><span style={{ width: u(11) }}>{t.name}</span><span className="rounded-sm bg-rood" style={{ height: u(2.7), width: u((t.n / max) * 52) }} /><b>{t.n}</b>
+          <div key={t.name} className="op flex items-center" style={{ gap: u(2), fontSize: u(2.5 * v), animationDelay: `${.3 + i * .12}s` }}>
+            <Gezicht name={t.name} size={3.3 * v} /><span style={{ width: u(11) }}>{t.name}</span><span className="rounded-sm bg-rood" style={{ height: u(2.7 * v), width: u((t.n / max) * 52) }} /><b>{t.n}</b>
           </div>
         ))}
       </div>
@@ -595,7 +595,7 @@ function Author({ s }: { s: State }) {
         <Stempel size={4.2} style={{ position: 'absolute', right: u(-7), top: u(1), background: '#f6f1e4' }}>Ontmaskerd</Stempel>
       </div>
       <div style={{ maxWidth: u(46) }}>
-      <p className="op text-mist" style={{ fontSize: u(3) }}>{q.image ? 'Dit is' : 'Het dossier is van'}</p>
+      <p className="op text-mist" style={{ fontSize: u(3) }}>{q.image ? 'Dit is' : direct(q) ? 'Het gaat over' : 'Het dossier is van'}</p>
       <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(name.length > 6 ? 12 : 14) }}>{name}</h1>
       <p className="op" style={{ fontSize: u(2.5), marginTop: u(2), animationDelay: '.5s' }}>{q.void ? 'Deze vraag telt niet mee.' : right.length ? `Goed geraden door ${right.join(', ')}` : 'Niemand had het door'}</p>
       {!q.void && bluff > 0 && <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(.6), animationDelay: '.8s' }}>{name} krijgt {bluff} punten voor het misleiden van de rest</p>}
