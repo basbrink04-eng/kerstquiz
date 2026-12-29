@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { direct, DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Me, type Question, type State } from '@/lib/quiz';
+import { daders, direct, DRINKEN, errorText, keuzes, NIETS, punten, revealDelay, rpc, standKlaar, store, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Me, type Question, type State } from '@/lib/quiz';
 
 type PlayerState = State & { me: Me };
 const KEY = 'kerstquiz-speler';
@@ -113,12 +113,12 @@ function Body(p: P) {
   const { s, now } = p;
   switch (s.phase) {
     case 'lobby': return <Look head={`Welkom, ${s.me.name}`} text="Je doet mee. Leg je telefoon klaar en kijk naar de televisie." />;
-    case 'welkom': return <Look head="Kijk naar de televisie" text="Roos heeft iets te zeggen." />;
+    case 'welkom': return <Look head="Kijk naar de televisie" text="Svetlana heeft iets te zeggen." />;
     case 'ronde': return s.round!.film ? <Look head="Kijk naar de televisie" text={`Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} /> : <Look head={s.round!.title} text={s.round!.subtitle ?? `Ronde ${s.round!.nr} van ${s.round!.total} begint zo.`} />;
     case 'aankondiging': return s.q!.isWager ? <Wager {...p} /> : <Intro {...p} />;
     case 'film': return <Look head="Kijk naar de televisie" text="Na het filmpje komt de vraag." />;
-    case 'vraag': return <><Prompt s={s} /><p className="text-mist">{s.q!.kind === 'tongbreker' ? 'Oefen vast in je hoofd. Straks ben jij aan de beurt.' : s.q!.kind === 'stop' ? 'Na 3, 2, 1 loopt de tijd. Je ziet geen klok, dus tel in je hoofd en tik op stop.' : s.q!.kind === 'meerderheid' ? 'Straks stem je op een naam. Punten als je stemt wat de meesten stemmen.' : 'Luister naar de vraag. Daarna kun je antwoorden.'}</p></>;
-    case 'open': return s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'stop' ? <Stop {...p} /> : s.q!.kind === 'dossier' || s.q!.kind === 'meerderheid' ? <Vote {...p} /> : <Guess {...p} />;
+    case 'vraag': return <><Prompt s={s} /><p className="text-mist">{s.q!.kind === 'tongbreker' ? 'Oefen vast in je hoofd. Straks ben jij aan de beurt.' : s.q!.kind === 'imposter' ? 'Je krijgt zo je geheime woord. Laat je telefoon aan niemand zien.' : s.q!.kind === 'stop' ? 'Na 3, 2, 1 loopt de tijd. Je ziet geen klok, dus tel in je hoofd en tik op stop.' : s.q!.kind === 'meerderheid' ? 'Straks stem je op een naam. Punten als je stemt wat de meesten stemmen.' : 'Luister naar de vraag. Daarna kun je antwoorden.'}</p></>;
+    case 'open': return s.q!.kind === 'imposter' && !s.deadline ? <Woord s={s} /> : s.q!.kind === 'imposter' && !s.q!.volgorde!.includes(s.me.name) ? <Toekijken /> : s.q!.kind === 'keuze' ? <Choice {...p} /> : s.q!.kind === 'dubbel' ? <Double {...p} /> : s.q!.kind === 'tongbreker' ? <Turn s={s} /> : s.q!.kind === 'stop' ? <Stop {...p} /> : s.q!.kind === 'dossier' || s.q!.kind === 'meerderheid' || s.q!.kind === 'imposter' ? <Vote {...p} /> : <Guess {...p} />;
     case 'gesloten': return <Closed s={s} />;
     case 'onthulling': return <Result {...p} />;
     case 'stand': return <Stand s={s} now={now} />;
@@ -126,9 +126,27 @@ function Body(p: P) {
   }
 }
 
+const Toekijken = () => <Look head="Je kijkt even mee" text="Je kwam binnen nadat de woorden waren verdeeld." />;
+
+/** Het geheime woord blijft verborgen tot je tikt, zodat je buurman niet meekijkt. */
+function Woord({ s }: { s: PlayerState }) {
+  const [open, setOpen] = useState(false), nr = s.q!.volgorde!.indexOf(s.me.name) + 1;
+  if (!nr) return <Toekijken />;
+  return (
+    <div className="op my-auto flex flex-col gap-5 pb-10">
+      <button onClick={() => setOpen(!open)} aria-pressed={open} className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border-2 border-rand bg-vlak px-4 text-center">
+        {open ? <><span className="text-lg text-mist">{s.me.imposter ? 'Jij kent het woord niet' : 'Het geheime woord is'}</span><span className={`${title} text-5xl text-goud`}>{s.me.imposter ? 'Jij bent de imposter' : s.me.woord}</span><span className="text-mist">Tik om te verbergen</span></>
+          : <><span className={`${title} text-4xl`}>Tik om te kijken</span><span className="text-mist">Houd je telefoon voor jezelf</span></>}
+      </button>
+      <p className="text-lg">{open ? (s.me.imposter ? 'Bluf mee. Luister goed naar de hints en noem een woord dat erbij zou kunnen passen.' : 'Noem één woord dat erbij past. Niet te duidelijk, want de imposter luistert mee.') : `Je bent als nummer ${nr} aan de beurt.`}</p>
+    </div>
+  );
+}
+
 function Prompt({ s }: { s: State }) {
   const q = s.q!;
-  return q.kind === 'dossier' && !q.image
+  if (q.kind === 'imposter' && s.phase !== 'vraag') return <h1 className="text-2xl font-semibold leading-snug">Wie is de imposter?</h1>;
+  return q.kind === 'dossier'
     ? <p className="rounded bg-papier px-4 py-4 font-typed text-[17px] leading-snug text-inkt">{direct(q) ? q.prompt : `“${q.prompt}”`}</p>
     : <h1 className="text-2xl font-semibold leading-snug text-balance">{q.prompt}</h1>;
 }
@@ -316,7 +334,7 @@ function Guess({ s, token, secs, refresh }: P) {
 function Vote({ s, token, secs, refresh }: P) {
   const { busy, error, send } = useSend(refresh);
   const [pick, setPick] = useState<string | null>(null);
-  const lijst = s.q!.kind === 'dossier' ? verdachten(s) : s.people;
+  const lijst = s.q!.kind === 'dossier' ? verdachten(s) : s.q!.kind === 'imposter' ? s.people.filter((p) => p.id !== s.me.id && s.q!.volgorde!.includes(p.name)) : s.people;
   const name = (id?: string | null) => lijst.find((p) => p.id === id)?.name;
   const shut = secs === 0 || s.pausedLeft != null;
   if (s.me.answered) return <><Clock s={s} secs={secs} /><Look head={name(s.me.pick) ?? ''} text={s.q!.kind === 'meerderheid' ? 'Je stem staat vast.' : 'Je stem staat vast. Laat niets merken.'} /></>;
@@ -361,9 +379,10 @@ function Stop({ s, token, now, refresh }: P) {
 
 function Closed({ s }: { s: PlayerState }) {
   const q = s.q!, me = s.me;
+  if (q.kind === 'imposter' && !me.answered) return <Look head="De stemmen zijn binnen" text="Kijk naar de televisie." />;
   if (!me.answered) return <Look head="De tijd is om" text="Je hebt niets ingevuld. Volgende keer beter." />;
   if (q.kind === 'stop') return <Look head="Alle tijden zijn binnen" text="Kijk naar de televisie." />;
-  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' ? verdachten(s).find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
+  const mine = q.kind === 'keuze' ? q.options![me.answer!] : q.kind === 'dubbel' ? both(q, ...keuzes(me.answer!)) : q.kind === 'dossier' || q.kind === 'meerderheid' || q.kind === 'imposter' ? verdachten(s).find((p) => p.id === me.pick)?.name ?? '' : waarde(me.answer, q.kind, q.unit);
   return <Look head={mine} text={q.kind === 'dossier' ? 'De stemmen liggen vast. Overtuig de rest!' : 'Je antwoord staat vast. Kijk naar de televisie.'} />;
 }
 
@@ -372,7 +391,18 @@ function Result({ s, now }: P) {
   if (!ready) return <Look head="Kijk naar de televisie" />;
   const q = s.q!, m = s.me, pts = m.points ?? 0;
   if (q.void) return <Look head="Deze vraag telt niet mee" text="Niemand krijgt of verliest punten." />;
-  const isAuthor = q.kind === 'dossier' && q.answer!.author === m.name;
+  const isAuthor = q.kind === 'dossier' && daders(q).includes(m.name);
+  if (q.kind === 'imposter' && q.answer!.imposter) {
+    const { naam, woord, gepakt } = q.answer!.imposter;
+    return (
+      <div className="slag my-auto flex flex-col gap-2 pb-16">
+        <h1 className={`${title} text-5xl`}>{m.imposter ? (gepakt ? 'Je bent gepakt' : 'Je bent ermee weggekomen') : !m.woord ? 'Je keek mee' : pts ? 'Goed gezien!' : m.answered ? 'Dat was hem niet' : 'Niet gestemd'}</h1>
+        <p className={`font-display text-9xl font-extrabold leading-none ${pts > 0 ? 'text-goud' : 'text-mist'}`}>{pts > 0 ? '+' : ''}{punten(pts)}</p>
+        <p className="text-lg text-mist">{m.imposter ? '' : `De imposter was ${naam}. `}Het woord was {woord}.</p>
+        {m.imposter && gepakt && s.drank && <Drink deals={false} />}
+      </div>
+    );
+  }
   if (m.verteller) return (
     <div className="slag my-auto flex flex-col gap-2 pb-16">
       <h1 className={`${title} text-5xl`}>{pts ? 'Goed gezwegen' : 'Ze wisten het al'}</h1>
@@ -381,7 +411,7 @@ function Result({ s, now }: P) {
     </div>
   );
   const head = isAuthor ? (pts ? 'Lekker gebluft' : 'Ze hadden je door') : q.kind === 'tongbreker' ? (pts > 0 ? 'Gelukt!' : 'Mislukt') : pts > 0 ? (q.kind === 'dubbel' ? (keuzes(m.answer!)[1] === q.answer!.choice2 ? 'Allebei goed!' : 'Goed, zonder bonus') : q.kind === 'meerderheid' ? 'Met de meerderheid mee' : q.kind === 'stop' ? 'Goed getimed' : q.kind === 'getal' || q.kind === 'duur' ? 'Goed geschat' : 'Goed!') : pts < 0 ? 'Helaas, inzet kwijt' : !m.answered ? 'Niets ingevuld' : 'Helaas';
-  const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? q.answer!.author : waarde(q.answer!.number, q.kind, q.unit);
+  const right = q.kind === 'keuze' ? q.options![q.answer!.choice!] : q.kind === 'dubbel' ? both(q, q.answer!.choice!, q.answer!.choice2!) : q.kind === 'dossier' ? daders(q).join(' of ') : waarde(q.answer!.number, q.kind, q.unit);
   return (
     <div className="slag my-auto flex flex-col gap-2 pb-16">
       <h1 className={`${title} text-5xl`}>{head}</h1>

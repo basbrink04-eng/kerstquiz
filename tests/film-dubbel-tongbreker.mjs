@@ -41,7 +41,7 @@ await tv.getByText('Iedereen is er').waitFor();
 
 // Welkomstpraatje: start vanzelf, kan opnieuw en stopt bij ronde 1
 await tv.evaluate(() => { window.audios = []; const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.play = () => { window.audios.push(u); return Promise.resolve(); }; a.pause = () => { window.gestopt = (window.gestopt ?? 0) + 1; }; return a; }; });
-await go('Start de quiz'); await tv.getByRole('heading', { name: 'Roos' }).waitFor(); await shot('0-welkom', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
+await go('Start de quiz'); await tv.getByRole('heading', { name: 'Svetlana' }).waitFor(); await shot('0-welkom', ['tv', tv], ['anna', ph.Anna], ['regie', host]);
 await go('Praatje opnieuw'); await tv.waitForFunction(() => window.audios.length === 2); assert(await tv.evaluate(() => window.audios.every((u) => u.endsWith('welkom.mp3'))));
 await go('Naar ronde 1'); await tv.waitForFunction(() => window.gestopt >= 2); await go('Eerste vraag aankondigen');
 await ph.Cem.getByRole('button', { name: /joker/i }).click(); await tv.getByText('Joker: Cem').waitFor(); await shot('1-aankondiging', ['tv', tv], ['cem', ph.Cem]);

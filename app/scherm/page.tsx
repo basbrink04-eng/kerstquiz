@@ -2,7 +2,7 @@
 import QRCode from 'qrcode';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { geluidAan, speel, trede } from '@/lib/geluid';
-import { AFTEL_MS, AFVAL_MS, afvallers, direct, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
+import { AFTEL_MS, AFVAL_MS, afvallers, daders, direct, DRINKEN, punten, revealDelay, RIJ_MS, rpc, standKlaar, STRIKE_MS, useAfter, useAftellen, useLive, useSeconds, useWakeLock, VAK_MS, verdachten, waarde, type Named, type Row, type State } from '@/lib/quiz';
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const head = 'font-display font-extrabold leading-[.95] text-balance';
@@ -19,7 +19,7 @@ export default function Page() {
   const film = useFilm(view?.phase === 'ronde' ? view.round?.film : view?.phase === 'onthulling' ? view.q?.filmNa : view?.q?.film);
   useSounds(on ? view ?? null : null, secs, now);
 
-  // Staat de presentatie in twee tabbladen open, dan praat Roos dubbel. Alleen het laatst gestarte scherm blijft aan.
+  // Staat de presentatie in twee tabbladen open, dan klinkt alles dubbel. Alleen het laatst gestarte scherm blijft aan.
   const kanaal = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -153,7 +153,7 @@ function useSounds(s: State | null, secs: number | null, now: () => number) {
     if (s.phase === 'finale') speel(s.step >= 3 ? 'winst' : 'deelt', s.step >= 3 ? 0 : trede(s.step));
     if (s.phase === 'onthulling') {
       const start = s.phaseAt + (s.q?.filmNaMs ?? 0) - now(), weg = afvallers(s.q);
-      if (s.q?.kind === 'dossier') for (let i = 1; i < verdachten(s).length; i++) over(start + i * STRIKE_MS, 'streep');
+      if (s.q?.kind === 'dossier') for (let i = 1; i <= verdachten(s).length - daders(s.q).length; i++) over(start + i * STRIKE_MS, 'streep');
       else if (s.q?.kind !== 'tongbreker') { for (let i = 1; i <= weg; i++) over(start + i * AFVAL_MS, 'streep'); over(start + weg * AFVAL_MS, 'roffel'); }
       over(s.phaseAt + revealDelay(s) - now() - 500, 'goed');
     }
@@ -180,6 +180,7 @@ function Scene(p: P) {
   if (s.phase === 'aankondiging') return s.round!.style === 'dossier' ? <Folder key={key} s={s} /> : <Announce key={key} s={s} />;
   if (s.phase === 'film') return <Film key={key} s={s} src={p.film} />;
   if (s.q!.kind === 'tongbreker' && s.phase !== 'vraag') return <><Bar s={s} />{s.phase === 'open' ? <Turn s={s} /> : <TurnResult s={s} />}</>;
+  if (s.q!.kind === 'imposter') return <Imposter key={s.q!.id} {...p} />;
   if (s.q!.kind === 'stop' && s.phase === 'open') return <><Bar s={s} /><Stop s={s} now={p.now} /></>;
   if ((s.q!.kind === 'stop' || s.q!.kind === 'meerderheid') && s.phase === 'gesloten') return <><Bar s={s} /><h1 className={`slag ${head} m-auto`} style={{ fontSize: u(8) }}>{s.q!.kind === 'stop' ? 'Alle tijden zijn binnen' : 'De stemmen zijn binnen'}</h1></>;
   return s.phase === 'onthulling' && s.q!.filmNa ? <Vervolg key={s.q!.id} {...p} /> : <Ask key={s.q!.id} {...p} />;
@@ -238,7 +239,7 @@ function Welcome() {
   return (
     <div className="m-auto flex flex-col items-center text-center">
       <p className="op text-goud" style={{ fontSize: u(3) }}>Goedenavond, mijn naam is</p>
-      <h1 className={`slag ${head}`} style={{ fontSize: u(22), animationDelay: '.3s' }}>Roos</h1>
+      <h1 className={`slag ${head}`} style={{ fontSize: u(17), animationDelay: '.3s' }}>Svetlana</h1>
       <div aria-hidden className="op flex items-center" style={{ gap: u(.7), height: u(9), marginTop: u(2), animationDelay: '.8s' }}>
         {Array.from({ length: 25 }, (_, i) => <i key={i} className="golf rounded-full bg-goud" style={{ width: u(.7), height: `${Math.round(30 + 70 * Math.sin(((i + 1) / 26) * Math.PI))}%`, animationDelay: `-${((i * 7) % 11) * .17}s`, animationDuration: `${1.3 + ((i * 5) % 7) * .14}s` }} />)}
       </div>
@@ -317,8 +318,8 @@ function Ask({ s, secs, now }: P) {
       {side && <img src={q.image!} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(36), maxWidth: u(s.phase === 'vraag' ? 44 : q.kind === 'dubbel' ? 24 : 38) }} />}
       <div className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: u(side ? 1.6 : 2.6) }}>
         <div className="flex min-h-0 items-center" style={{ gap: u(3) }}>
-          {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(44) }} />}
-          {dossier && !q.image
+          {q.image && !side && <img src={q.image} alt="" className="op rounded-lg object-contain" style={{ maxHeight: u(dossier ? 34 : 24), maxWidth: u(dossier ? 38 : 44) }} />}
+          {dossier
             ? <div className="relative flex-1 bg-papier font-typed leading-snug text-inkt" style={{ rotate: '-.6deg', fontSize: u((q.prompt?.length ?? 0) > 400 ? 2.2 : (q.prompt?.length ?? 0) > 260 ? 2.5 : direct(q) ? 4.4 : 3), padding: `${u(3)} ${u(3.6)}`, boxShadow: `0 ${u(1.6)} ${u(4)} #03060c`, transformOrigin: 'top', animation: 'open-map .8s cubic-bezier(.2,.8,.2,1) backwards' }}><p className="border-b border-inkt/30 text-inkt/70" style={{ fontSize: u(1.7), paddingBottom: u(.8), marginBottom: u(1.6) }}>{direct(q) ? 'Tip' : 'Verklaring'} {String(q.nr).padStart(2, '0')}, {direct(q) ? 'gezocht' : 'afgelegd door'}: onbekend</p>{direct(q) ? q.prompt : `“${q.prompt}”`}<Stempel size={3} style={{ position: 'absolute', right: u(2), top: u(1) }}>Anoniem</Stempel></div>
             : <h1 className="op flex-1 font-semibold leading-tight text-balance" style={{ fontSize: u(side && q.kind === 'dubbel' && s.phase !== 'vraag' ? 2.7 : q.kind === 'meerderheid' && shown ? 3 : long || side ? (guesses ? 2.7 : 3.3) : 4.2) }}>{q.prompt}</h1>}
         </div>
@@ -472,6 +473,45 @@ function Chosen({ s }: { s: State }) {
   );
 }
 
+/** Imposter: eerst de regels, dan de hints op volgorde, dan stemmen en de onthulling. */
+function Imposter({ s, secs, now }: P) {
+  const q = s.q!, shown = useAfter(s.phase === 'onthulling' ? s.phaseAt + revealDelay(s) - 500 : null, now) && s.phase === 'onthulling';
+  const rij = q.volgorde ?? [], uit = q.answer?.imposter, stemmen = (q.tally ?? []) as Named[], goed = (q.winners ?? []).filter((w) => w.name !== uit?.naam && w.points > 0).map((w) => w.name);
+  if (s.phase === 'vraag') return (
+    <><Bar s={s} />
+      <div className="m-auto text-center" style={{ maxWidth: u(78) }}>
+        <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(11) }}>Imposter</h1>
+        <p className="op text-balance font-semibold leading-snug" style={{ fontSize: u(3), marginTop: u(2.4), animationDelay: '.4s' }}>{q.prompt}</p>
+        <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(2.4), animationDelay: '.8s' }}>Goed gestemd: {q.points} punten. Een imposter die ontsnapt: {q.points * 3} punten.</p>
+      </div></>
+  );
+  if (s.phase === 'open') return (
+    <><Bar s={s} secs={secs} />
+      <div className="flex flex-1 flex-col justify-center" style={{ gap: u(2) }}>
+        <div><h1 key={secs == null ? 'hint' : 'stem'} className={`slag ${head}`} style={{ fontSize: u(6) }}>{secs == null ? 'Zeg om de beurt één woord' : 'Wie is de imposter?'}</h1>
+          <p className="text-mist" style={{ fontSize: u(2.3), marginTop: u(.4) }}>{secs == null ? 'Kijk op je telefoon voor het geheime woord. Eén van jullie heeft het niet.' : 'Stem op je telefoon.'}</p></div>
+        <ol className="grid grid-cols-3" style={{ gap: u(1) }}>{rij.map((n, i) => <li key={n} className="op flex items-center rounded-lg bg-vlak font-semibold" style={{ padding: `${u(.6)} ${u(1.2)}`, gap: u(1.2), fontSize: u(2.7), animationDelay: `${i * .12}s` }}><b className="font-display text-goud" style={{ width: u(3), fontSize: u(3.2) }}>{i + 1}</b><Gezicht name={n} size={4.6} />{n}</li>)}</ol>
+      </div>
+      {secs != null && <Who s={s} />}</>
+  );
+  if (s.phase === 'gesloten') return <><Bar s={s} /><h1 className={`slag ${head} m-auto`} style={{ fontSize: u(8) }}>De stemmen zijn binnen</h1></>;
+  if (!shown || !uit) return <><Bar s={s} /><h1 className={`slag ${head} m-auto`} style={{ fontSize: u(9) }}>De imposter is…</h1></>;
+  return (
+    <><Bar s={s} />
+      <div className="flex flex-1 items-center justify-center" style={{ gap: u(6) }}>
+        <div className="slag relative" style={{ rotate: '-4deg' }}><Polaroid name={uit.naam} size={25} /><Stempel size={4.2} style={{ position: 'absolute', right: u(-7), top: u(1), background: '#f6f1e4' }}>{uit.gepakt ? 'Gepakt' : 'Ontsnapt'}</Stempel></div>
+        <div style={{ maxWidth: u(48) }}>
+          <p className="op text-mist" style={{ fontSize: u(2.6) }}>De imposter is</p>
+          <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(uit.naam.length > 6 ? 10 : 12) }}>{uit.naam}</h1>
+          <p className="op font-semibold" style={{ fontSize: u(2.8), marginTop: u(1), animationDelay: '.4s' }}>Het woord was {uit.woord}</p>
+          <p className="op" style={{ fontSize: u(2.4), marginTop: u(1), animationDelay: '.7s' }}>{q.void ? 'Dit potje telt niet mee.' : uit.gepakt ? (s.drank ? 'Gepakt, dus drinken: een shotje of drie slokken.' : 'Gepakt, dus geen punten.') : `Ontsnapt: ${q.points * 3} punten voor ${uit.naam}.`}</p>
+          <p className="op text-mist" style={{ fontSize: u(2.1), marginTop: u(1), animationDelay: '1s' }}>{goed.length ? `Goed gestemd: ${goed.join(', ')}` : 'Niemand stemde goed.'}</p>
+          {stemmen.length > 0 && <p className="op text-mist" style={{ fontSize: u(1.9), marginTop: u(.6), animationDelay: '1.2s' }}>Stemmen: {stemmen.map((t) => `${t.name} ${t.n}`).join(', ')}</p>}
+        </div>
+      </div></>
+  );
+}
+
 const Twister = ({ text, size }: { text: string; size: number }) => <p className="text-center font-semibold leading-tight text-balance" style={{ fontSize: u(text.length > 90 ? size * .75 : size) }}>{text}</p>;
 
 function Turn({ s }: { s: State }) {
@@ -574,7 +614,7 @@ function Strike({ s, now }: { s: State; now: () => number }) {
   // Vaste, willekeurig ogende volgorde; de schrijver blijft als laatste over.
   const order = useMemo(() => {
     const h = (x: string) => [...(s.q!.id + x)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    return verdachten(s).filter((p) => p.name !== s.q!.answer!.author).sort((a, b) => h(a.id) - h(b.id)).map((p) => p.name);
+    return verdachten(s).filter((p) => !daders(s.q!).includes(p.name)).sort((a, b) => h(a.id) - h(b.id)).map((p) => p.name);
   }, [s.q!.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const gone = new Set(order.slice(0, Math.max(0, Math.floor((now() - s.phaseAt) / STRIKE_MS))));
   const last = gone.size === order.length;
@@ -586,19 +626,19 @@ function Strike({ s, now }: { s: State; now: () => number }) {
 }
 
 function Author({ s }: { s: State }) {
-  const q = s.q!, w = q.winners ?? [], name = q.answer!.author!;
-  const bluff = w.find((x) => x.name === name)?.points ?? 0, right = w.filter((x) => x.name !== name).map((x) => x.name);
+  const q = s.q!, w = q.winners ?? [], wie = daders(q), name = wie.join(' en ');
+  const bluff = w.find((x) => x.name === wie[0])?.points ?? 0, right = w.filter((x) => !wie.includes(x.name)).map((x) => x.name);
   return (
     <div className="flex flex-1 items-center justify-center" style={{ gap: u(6) }}>
       <div className="slag relative" style={{ rotate: '-4deg' }}>
-        {q.image ? <img src={q.image} alt="" className="border-[#f6f1e4] object-cover" style={{ height: u(34), width: u(28), borderWidth: u(1) }} /> : <Polaroid name={name} size={27} />}
+        {wie.length > 1 ? <div className="flex" style={{ gap: u(1) }}>{wie.map((x) => <Polaroid key={x} name={x} size={17} />)}</div> : <Polaroid name={name} size={27} />}
         <Stempel size={4.2} style={{ position: 'absolute', right: u(-7), top: u(1), background: '#f6f1e4' }}>Ontmaskerd</Stempel>
       </div>
       <div style={{ maxWidth: u(46) }}>
-      <p className="op text-mist" style={{ fontSize: u(3) }}>{q.image ? 'Dit is' : direct(q) ? 'Het gaat over' : 'Het dossier is van'}</p>
-      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(name.length > 6 ? 12 : 14) }}>{name}</h1>
+      <p className="op text-mist" style={{ fontSize: u(3) }}>{direct(q) ? 'Het gaat over' : 'Het dossier is van'}</p>
+      <h1 className={`slag ${head} text-goud`} style={{ fontSize: u(wie.length > 1 ? 7 : name.length > 6 ? 12 : 14) }}>{name}</h1>
       <p className="op" style={{ fontSize: u(2.5), marginTop: u(2), animationDelay: '.5s' }}>{q.void ? 'Deze vraag telt niet mee.' : right.length ? `Goed geraden door ${right.join(', ')}` : 'Niemand had het door'}</p>
-      {!q.void && bluff > 0 && <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(.6), animationDelay: '.8s' }}>{name} krijgt {bluff} punten voor het misleiden van de rest</p>}
+      {!q.void && bluff > 0 && <p className="op text-mist" style={{ fontSize: u(2.2), marginTop: u(.6), animationDelay: '.8s' }}>{name} {wie.length > 1 ? 'krijgen allebei' : 'krijgt'} {bluff} punten voor het misleiden van de rest</p>}
       </div>
     </div>
   );

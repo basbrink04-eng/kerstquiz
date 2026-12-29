@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { DRINKEN, errorText, punten, rpc, store, useLive, useSeconds, useWakeLock, waarde, type Host, type State } from '@/lib/quiz';
+import { daders, DRINKEN, errorText, punten, rpc, store, useLive, useSeconds, useWakeLock, waarde, type Host, type State } from '@/lib/quiz';
 
 type HostState = State & { host: Host; leeg?: boolean };
 const KEY = 'kerstquiz-regie';
@@ -46,20 +46,22 @@ function nextStep(s: HostState): [string, string, string] {
   const q = s.q, dossier = q?.kind === 'dossier';
   const more = s.host.list.some((x) => x.status === 'klaar' && x.round === s.round?.title);
   const later = s.host.list.some((x) => x.status === 'klaar');
-  const film = !!q?.film, tong = q?.kind === 'tongbreker', votes = q?.kind === 'meerderheid', stop = q?.kind === 'stop';
+  const film = !!q?.film, tong = q?.kind === 'tongbreker', votes = q?.kind === 'meerderheid', stop = q?.kind === 'stop', imp = q?.kind === 'imposter';
   switch (s.phase) {
     case 'lobby': return ['Wachtkamer', `${s.people.filter((p) => p.joined).length} van ${s.people.length} spelers binnen.`, 'Start de quiz'];
-    case 'welkom': return ['Roos aan het woord', 'Het praatje duurt ongeveer anderhalve minuut. Tik pas verder als ze klaar is.', 'Naar ronde 1'];
+    case 'welkom': return ['Svetlana aan het woord', 'Het praatje duurt ongeveer anderhalve minuut. Tik pas verder als ze klaar is.', 'Naar ronde 1'];
     case 'ronde': return [s.round!.title, s.round!.film ? 'Eerst speelt het introfilmpje, daarna staat de ronde groot op tv.' : 'De ronde staat groot op tv.', 'Eerste vraag aankondigen'];
     case 'aankondiging': return q!.isWager ? ['Inzetten', `${s.host.players.filter((p) => p.staked).length} van ${s.host.players.length} hebben ingezet.`, film ? 'Inzet sluiten, filmpje starten' : 'Inzet sluiten, vraag tonen'] : ['Aankondiging', s.round!.joker && !dossier ? 'Spelers kunnen nu hun joker inzetten.' : dossier ? 'De map ligt klaar op tv.' : 'De punten staan op tv.', film ? 'Filmpje starten' : dossier ? 'Verhaal tonen' : tong ? 'Tongbreker tonen' : 'Vraag tonen'];
     case 'film': return ['Het filmpje speelt', 'De vraag is nog niet zichtbaar, ook niet op de telefoons.', 'Vraag tonen'];
-    case 'vraag': if (tong) return ['De tongbreker', 'Lees hem voor. Daarna is iedereen één voor één aan de beurt.', 'Begin met de eerste speler'];
+    case 'vraag': if (imp) return ['Imposter', 'Leg de regels uit. Daarna krijgt iedereen zijn woord op de telefoon.', 'Deel de woorden uit'];
+      if (tong) return ['De tongbreker', 'Lees hem voor. Daarna is iedereen één voor één aan de beurt.', 'Begin met de eerste speler'];
       return [q!.audio ? 'De stem leest voor' : 'Lees de vraag voor', stop ? 'Leg uit: na 3, 2, 1 loopt de tijd. Tellen in je hoofd, telefoons en horloges weg.' : 'Antwoorden kan nog niet.', stop ? 'Start het aftellen' : dossier || votes ? 'Stemming openen' : 'Antwoorden openen'];
-    case 'open': if (tong) return [q!.beurt ? `${q!.beurt} is aan de beurt` : 'Iedereen is geweest', q!.beurt ? 'Tik na elke poging op gelukt of mislukt.' : 'Klaar voor de uitslag.', 'Toon wie drinkt en wie uitdeelt'];
+    case 'open': if (imp && !s.deadline) return ['De hints', 'Iedereen zegt om de beurt één woord, in de volgorde op tv. Jij ziet het woord ook niet, dus raad mee.', 'Start het stemmen'];
+      if (tong) return [q!.beurt ? `${q!.beurt} is aan de beurt` : 'Iedereen is geweest', q!.beurt ? 'Tik na elke poging op gelukt of mislukt.' : 'Klaar voor de uitslag.', 'Toon wie drinkt en wie uitdeelt'];
       if (stop) return ['De stopklok loopt', 'Alleen jij ziet wie al gestopt is. Zeg niets!', 'Nu sluiten'];
       return ['De klok loopt', 'Sluit vanzelf als iedereen klaar is of de tijd om is.', 'Nu sluiten'];
-    case 'gesloten': return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : votes ? ['De stemmen zijn binnen', 'De uitslag is nog geheim.', 'Onthul de uitslag'] : stop ? ['Alle tijden zijn binnen', 'De tijden zijn nog geheim.', 'Onthul de tijden'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
-    case 'onthulling': return ['Onthuld', tong ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : dossier ? `${q!.answer!.author} mag het uitleggen.` : 'De punten zijn verwerkt.', more ? 'Volgende vraag' : later ? 'Tussenstand tonen' : 'Naar het eindklassement'];
+    case 'gesloten': return dossier ? ['Discussie', 'Laat ze elkaar beschuldigen. De stemmen liggen vast.', 'Stop de discussie en onthul'] : votes || imp ? ['De stemmen zijn binnen', 'De uitslag is nog geheim.', imp ? 'Onthul de imposter' : 'Onthul de uitslag'] : stop ? ['Alle tijden zijn binnen', 'De tijden zijn nog geheim.', 'Onthul de tijden'] : ['Gesloten', 'De antwoorden staan op tv, het goede nog niet.', 'Onthul het antwoord'];
+    case 'onthulling': return ['Onthuld', tong ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : dossier ? `${daders(q!).join(' en ')} ${q!.answer!.author2 ? 'mogen' : 'mag'} het uitleggen.` : 'De punten zijn verwerkt.', more ? 'Volgende vraag' : later ? 'Tussenstand tonen' : 'Naar het eindklassement'];
     case 'stand': return ['Tussenstand', s.standings?.some((r) => r.drank) ? 'Wacht tot iedereen heeft gedronken en uitgedeeld.' : s.standings!.length < 2 ? 'Er doen nog geen twee spelers mee. Op tv staat een voorbeeld.' : 'De stand verschijnt van laatste naar eerste.', later ? 'Volgende ronde' : 'Naar het eindklassement'];
     case 'finale': return ['Eindklassement', ['Plaats 4 en lager staan op tv.', 'De nummer 3 is onthuld.', 'De nummer 2 is onthuld.', 'De winnaar is bekend.'][s.step], ['Onthul nummer 3', 'Onthul nummer 2', 'Onthul de winnaar', 'De quiz is klaar'][s.step]];
   }
@@ -83,7 +85,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
 
   const [head, hint, label] = nextStep(s);
   const done = new Set(s.q?.answered ?? []), sol = s.host.solution, dossier = s.q?.kind === 'dossier';
-  const paused = s.pausedLeft != null, turn = s.q?.kind === 'tongbreker' && s.phase === 'open';
+  const paused = s.pausedLeft != null, turn = s.q?.kind === 'tongbreker' && s.phase === 'open', hints = s.q?.kind === 'imposter' && s.phase === 'open' && !s.deadline;
   return (
     <div className="mx-auto max-w-2xl px-4 pb-52 pt-4">
       <nav className="mb-5 grid grid-cols-3 gap-2">{(['spel', 'spelers', 'vragen'] as const).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={`min-h-12 rounded-lg font-semibold capitalize ${tab === t ? 'bg-inkt text-white' : 'border border-[#7a8396]'}`}>{t}</button>)}</nav>
@@ -101,7 +103,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               {sol.options.length > 0 && <ol className="flex flex-col gap-1">{sol.options.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice ? ' (goed)' : ''}</li>)}</ol>}
               {sol.options2 && <><p>{sol.prompt2}</p><ol className="flex flex-col gap-1">{sol.options2.map((o, i) => <li key={i} className={`rounded px-2 py-1 ${i === sol.choice2 ? 'bg-[#d5e6ff] font-semibold' : ''}`}>{'ABCDEF'[i]}. {o}{i === sol.choice2 ? ' (goed)' : ''}</li>)}</ol></>}
               {sol.number != null && <p>{s.q!.kind === 'stop' ? 'Doel' : 'Antwoord'}: <b>{waarde(sol.number, s.q!.kind, s.q!.unit)}</b></p>}
-              {sol.author && <p>{s.q!.image ? 'Op de foto' : 'Schrijver'}: <b>{sol.author}</b></p>}
+              {sol.author && <p>Gaat over: <b>{sol.author}{sol.author2 ? ` en ${sol.author2}, allebei goed` : ''}</b></p>}
               {sol.verteller && <p>Kent het antwoord al: <b>{sol.verteller}</b>. Die stemt voor de schijn mee en krijgt nooit de 200 punten.</p>}
               {sol.note && <p className="rounded-lg bg-[#fbeecb] px-3 py-2">{sol.note}</p>}
               {s.q!.jokers.length > 0 && <p>Joker ingezet door {s.q!.jokers.join(', ')}</p>}
@@ -133,15 +135,17 @@ function Desk({ token, out }: { token: string; out: () => void }) {
               <p className="text-[#454d5e]">{DRINKEN}</p>
             </section>
           )}
+          {s.phase === 'onthulling' && s.q!.answer!.imposter && <section className="rounded-xl bg-white p-4"><p>De imposter was <b>{s.q!.answer!.imposter.naam}</b>, het woord was <b>{s.q!.answer!.imposter.woord}</b>. {s.q!.answer!.imposter.gepakt ? (s.drank ? 'Gepakt, dus drinken.' : 'Gepakt.') : `Ontsnapt: ${s.q!.points * 3} punten.`}</p></section>}
           {s.phase === 'onthulling' && s.q!.answer!.meest && <section className="rounded-xl bg-white p-4"><p>{s.drank ? 'Drinken' : 'Meeste stemmen'}: <b>{s.q!.answer!.meest.join(', ') || 'niemand'}</b></p></section>}
-          {!turn && ['open', 'gesloten'].includes(s.phase) && (
-            <section><h2 className="mb-2 font-semibold">{done.size} van {s.host.players.length} {dossier || s.q?.kind === 'meerderheid' ? 'gestemd' : s.q?.kind === 'stop' ? 'gestopt' : 'ingestuurd'}</h2>
+          {!turn && !hints && ['open', 'gesloten'].includes(s.phase) && (
+            <section><h2 className="mb-2 font-semibold">{done.size} van {s.host.players.length} {dossier || s.q?.kind === 'meerderheid' || s.q?.kind === 'imposter' ? 'gestemd' : s.q?.kind === 'stop' ? 'gestopt' : 'ingestuurd'}</h2>
               <div className="flex flex-wrap gap-2">{s.host.players.map((p) => <span key={p.id} className={`rounded-full border px-3 py-1 ${done.has(p.pid) ? 'border-[#17314f] bg-[#17314f] text-white' : 'border-[#7a8396]'}`}>{p.name}</span>)}</div></section>
           )}
           <div className="flex flex-wrap gap-2">
             {s.phase === 'ronde' && s.round!.film && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Intro opnieuw</button>}
             {s.phase === 'film' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Filmpje opnieuw</button>}
-            {s.phase === 'open' && !turn && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
+            {hints && <Sure label="Nieuw woord loten" ask="Iedereen krijgt een nieuw woord. Doen?" disabled={busy} onYes={() => act('hertrek', null, s.version)} />}
+            {s.phase === 'open' && !turn && !hints && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act(paused ? 'hervat' : 'pauze')}>{paused ? 'Hervatten' : 'Pauze'}</button>}
             {s.phase === 'gesloten' && s.q?.kind !== 'stop' && <button className={btn} disabled={busy} onClick={() => act('heropen')}>Nog 15 seconden</button>}
             {s.phase === 'welkom' && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Praatje opnieuw</button>}
             {s.q?.audio && (s.phase === 'vraag' || s.phase === 'open') && <button className={btn} disabled={busy} onClick={() => act('opnieuw')}>Geluid opnieuw</button>}
@@ -149,7 +153,7 @@ function Desk({ token, out }: { token: string; out: () => void }) {
             {s.phase === 'onthulling' && !s.q!.void && <Sure label="Vraag ongeldig verklaren" ask="Punten terugdraaien?" disabled={busy} onYes={() => act('ongeldig')} />}
             {['lobby', 'ronde', 'stand'].includes(s.phase) && <>
               <button className={btn} disabled={busy} onClick={() => act('drank')}>Drankregel {s.drank ? 'uitzetten' : 'aanzetten'}</button>
-              <button className={btn} disabled={busy} onClick={() => act('stem')}>Voorleesstem {s.stem ? 'uitzetten' : 'aanzetten'}</button>
+              {s.phase === 'lobby' && <button className={btn} disabled={busy} onClick={() => act('stem')}>Praatje van Svetlana {s.stem ? 'overslaan' : 'toch afspelen'}</button>}
             </>}
             {s.host.tie && <button className={`${btn} bg-goud`} disabled={busy} onClick={() => act('beslissing')}>Gelijke stand: speel de beslissingsvraag</button>}
           </div>

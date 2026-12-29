@@ -9,7 +9,7 @@ const KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_m4udMZO2j6E-
 export const db = createClient(URL, KEY, { auth: { persistSession: false } });
 
 export type Phase = 'lobby' | 'welkom' | 'ronde' | 'aankondiging' | 'film' | 'vraag' | 'open' | 'gesloten' | 'onthulling' | 'stand' | 'finale';
-export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker' | 'meerderheid' | 'stop';
+export type Kind = 'keuze' | 'getal' | 'duur' | 'dossier' | 'dubbel' | 'tongbreker' | 'meerderheid' | 'stop' | 'imposter';
 export type Named = { name: string; n: number };
 export type Question = {
   id: string; kind: Kind; category: string | null; points: number; seconds: number; isWager: boolean; isTiebreak: boolean;
@@ -19,7 +19,8 @@ export type Question = {
   poging?: number; beurt?: string | null; uitslag?: Named[];
   tally?: number[] | Named[]; void?: boolean; winners?: { name: string; points: number }[];
   filmNa?: string | null; filmNaMs?: number | null;
-  answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null; meest?: string[] | null };
+  answer?: { choice: number | null; choice2: number | null; number: number | null; author: string | null; explanation: string | null; meest?: string[] | null; author2?: string | null; imposter?: { naam: string; woord: string; gepakt: boolean } | null };
+  volgorde?: string[];
 };
 export type Drank = 'drinkt' | 'deelt' | null;
 export type Row = { name: string | null; total: number | null; round: number | null; rank: number; prev: number | null; pos: number; drank?: Drank };
@@ -34,11 +35,11 @@ export type State = {
 };
 export type Me = {
   id: string; name: string; answer?: number | null; pick?: string | null; answered?: boolean; stake?: number | null; maxStake?: number;
-  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number; drank?: Drank; verteller?: boolean;
+  joker?: 'nu' | 'op' | null; points?: number; reason?: string | null; total?: number; rank?: number; prev?: number; round?: number; players?: number; drank?: Drank; verteller?: boolean; imposter?: boolean; woord?: string;
 };
 export type Host = {
   players: { id: string; pid: string; name: string; total: number; rank: number; online: boolean; staked: boolean }[];
-  solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null; verteller: string | null } | null;
+  solution: { prompt: string; options: string[]; choice: number | null; prompt2: string | null; options2: string[] | null; choice2: number | null; number: number | null; explanation: string | null; note: string | null; author: string | null; author2: string | null; verteller: string | null } | null;
   tie: boolean;
   list: { id: string; round: string; prompt: string; kind: Kind; points: number; status: string }[];
   log: { action: string; detail: string | null; at: number }[];
@@ -128,7 +129,9 @@ export const AFVAL_MS = 700;
 export const afvallers = (q?: Question) => (q?.kind === 'keuze' || q?.kind === 'dubbel' ? Math.max(0, q.options!.length - 2) : 0);
 /** Bij een dossier kan het verhaal ook van de quizmaster zijn, al speelt die niet mee. */
 export const verdachten = (s: State) => [...s.people, ...(s.quizmaster ? [s.quizmaster] : [])];
-export const revealDelay = (s: State) => (s.q?.filmNaMs ?? 0) + (s.q?.kind === 'dossier' ? verdachten(s).length * STRIKE_MS + 1200 : afvallers(s.q) * AFVAL_MS + 1800);
+export const revealDelay = (s: State) => (s.q?.filmNaMs ?? 0) + (s.q?.kind === 'dossier' ? verdachten(s).length * STRIKE_MS + 1200 : s.q?.kind === 'imposter' ? 4500 : afvallers(s.q) * AFVAL_MS + 1800);
+/** Een dossier kan over twee spelers gaan; dan is een stem op een van beiden goed. */
+export const daders = (q: Question) => [q.answer?.author, q.answer?.author2].filter((x): x is string => !!x);
 
 export function useAfter(at: number | null, now: () => number) {
   const [, tick] = useState(0);
